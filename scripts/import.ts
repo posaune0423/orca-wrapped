@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { createReadStream, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { schema } from "../src/report";
-import { automated, Collection, type Input, type Report } from "../src/stats";
+import { Collection, dispatch, type Input, injected, projectLabels, type Report } from "../src/stats";
 
 type Scope = Map<string, string>;
 const local = z.object({
@@ -31,7 +31,7 @@ export function workspaces() {
     JSON.parse(cli("orca", ["worktree", "list", "--limit", "10000", ...args])),
   ).result;
   const projects = repos.parse(JSON.parse(cli("orca", ["repo", "list", ...args]))).result.repos;
-  const names = new Map(projects.map((r) => [r.id, basename(r.path)]));
+  const names = projectLabels(projects.map((r) => [r.id, basename(r.path)]));
   const scope: Scope = new Map();
   for (const w of worktrees)
     if (w.hostId === "local" && names.has(w.repoId))
@@ -82,15 +82,27 @@ function content(value: unknown) {
     : "";
 }
 function modelName(value: unknown) {
-  return typeof value === "string" && /^[a-z0-9][\w .:-]{0,99}$/i.test(value) ? value : undefined;
+  return typeof value === "string" &&
+    value.length <= 100 &&
+    /^(?:[a-z0-9][\w.-]*\/)?[a-z0-9][\w .:-]*$/i.test(value)
+    ? value
+    : undefined;
 }
 function timestamp(value: unknown) {
   return new Date(
     typeof value === "string" && /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : NaN,
   );
 }
-const automation =
-  /You are a dispatched worker|^\s*(?:Automation:|<automation|\[scheduled|\[automated|\[automation|You are running (?:an? )?(?:scheduled|automation))/i;
+function nearest(scope: Scope, cwd: unknown) {
+  if (typeof cwd !== "string" || !isAbsolute(cwd)) return;
+  let path = resolve(cwd);
+  while (!scope.has(path)) {
+    const parent = dirname(path);
+    if (parent === path) return;
+    path = parent;
+  }
+  return scope.get(path);
+}
 export class Importer extends Collection {
   seen = new Set<string>();
   constructor(readonly scope: Scope) {
@@ -102,6 +114,9 @@ export class Importer extends Collection {
       model: string | undefined,
       turn = "";
     let pending: Input | undefined;
+    let family = "";
+    const started = new Set<string>();
+    const bots = new Set<string>();
     const lines = createInterface({ input: createReadStream(path), crlfDelay: Infinity });
     for await (const line of lines) {
       if (!line.trim()) continue;
@@ -112,17 +127,17 @@ export class Importer extends Collection {
           if (
             p.originator !== "orca_desktop" ||
             typeof p.id !== "string" ||
-            p.forked_from_id ||
             p.source?.subagent ||
             (p.thread_source && p.thread_source !== "user")
           )
             return;
-          repo = this.scope.get(resolve(p.cwd));
-          if (!repo) return;
+          repo = nearest(this.scope, p.cwd);
+          family = p.forked_from_id || p.id;
           session = `codex:${p.id}`;
           continue;
         }
         if (r.type === "turn_context") {
+          if (p.cwd !== undefined) repo = nearest(this.scope, p.cwd);
           model = modelName(p.model);
           turn = typeof p.turn_id === "string" ? p.turn_id : "";
           continue;
@@ -136,7 +151,7 @@ export class Importer extends Collection {
           session.startsWith("codex:")
         ) {
           text = content(p.content);
-          id = turn || r.timestamp;
+          id = JSON.stringify(["codex", turn || family, r.timestamp, Bun.hash(text).toString()]);
         } else if (
           r.type === "user" &&
           r.message?.role === "user" &&
@@ -146,11 +161,16 @@ export class Importer extends Collection {
           typeof r.cwd === "string"
         ) {
           if (r.isCompactSummary || r.agentId) continue;
-          repo = this.scope.get(resolve(r.cwd));
-          if (!repo) return;
+          repo = nearest(this.scope, r.cwd);
           session = `claude:${r.sessionId}`;
           text = content(r.message.content);
-          id = r.uuid || r.timestamp;
+          if (pending && text && !injected(text)) {
+            this.add(pending);
+            pending = undefined;
+          }
+          id = r.uuid
+            ? JSON.stringify(["claude", r.uuid])
+            : JSON.stringify([session, r.timestamp, Bun.hash(text).toString()]);
         } else if (
           r.type === "assistant" &&
           pending &&
@@ -162,11 +182,11 @@ export class Importer extends Collection {
           pending = undefined;
           continue;
         } else continue;
-        if (automation.test(text)) return;
-        if (!text || automated(text)) continue;
-        const key = JSON.stringify([session, id]);
-        if (id && this.seen.has(key)) continue;
-        if (id) this.seen.add(key);
+        if (!text || injected(text)) continue;
+        if (!started.has(session) && dispatch(text)) bots.add(session);
+        started.add(session);
+        if (bots.has(session) || !repo || this.seen.has(id)) continue;
+        this.seen.add(id);
         const input = { session, date: timestamp(r.timestamp), model, repo, text };
         if (session.startsWith("claude:")) {
           if (pending) this.add(pending);
@@ -210,7 +230,7 @@ export function attach(report: Report, options: Extra) {
       "-C",
       path,
       "log",
-      "--all",
+      "--branches",
       "--no-show-signature",
       "--format=%H%x09%ae%x09%aI",
     ]);
@@ -234,6 +254,7 @@ export function attach(report: Report, options: Extra) {
   }
 }
 if (import.meta.main) {
+  let issue = "オプションを確認してください。出力名は --out year.wrapped の形式で指定します。";
   try {
     const { values } = parseArgs({
       args: Bun.argv.slice(2),
@@ -246,20 +267,28 @@ if (import.meta.main) {
       },
     });
     if (!values.out.endsWith(".wrapped")) throw Error();
+    issue = "Orca Desktopを起動し、orcaコマンドとローカルの作業場所を確認してください。";
     const { scope, truncated } = workspaces();
     const importer = new Importer(scope);
     importer.truncated = truncated;
+    issue = "履歴フォルダの読み取り権限を確認してください。";
     const report = await importer.scan(sources());
+    issue = "Gitは --git と --email、PRは --prs と --login を組み合わせ、入力元を確認してください。";
     attach(report, values);
+    if (!report.years.length) {
+      console.log(
+        `対象の履歴がありません。日時不明${report.undated}件、読み取り不可${report.skipped}件。Orcaの登録先と履歴の保存設定を確認してください。ファイルは作成していません。`,
+      );
+      process.exit(0);
+    }
+    issue = "出力先に書き込めません。保存場所と権限を確認し、--out で新しい名前を指定してください。";
     writeFileSync(values.out, JSON.stringify(schema.parse(report)), { flag: "wx", mode: 0o600 });
-    console.log(
-      report.years.length
-        ? "集計完了。Orcaで.wrappedを開いてください。"
-        : "対象の履歴がありません。Orcaのローカル作業場所と履歴の保存設定を確認してください。",
-    );
-  } catch {
+    console.log("集計完了。Orcaで.wrappedを開いてください。");
+  } catch (error) {
     console.error(
-      "集計できません。Orcaの起動、出力先の重複、入力ファイルや作者指定を確認してください。",
+      error instanceof Error && "code" in error && error.code === "EEXIST"
+        ? "ファイルは既にあります。--out another.wrapped のように別名で保存してください。"
+        : issue,
     );
     process.exitCode = 1;
   }

@@ -150,8 +150,27 @@ export class Collection {
     };
   }
 }
-export function automated(text: string) {
-  return /You are a dispatched worker|^\s*(?:\[Agent mail|──── From:|Automation:|<automation|\[scheduled|\[automated|\[automation|You are running (?:an? )?(?:scheduled|automation)|# AGENTS\.md instructions|<environment_context>|<system-reminder>|<local-command-|<command-name>)/i.test(
-    text,
+export function dispatch(text: string) {
+  return /^(?:You are working inside Orca(?:, a multi-agent IDE)?\.\s*)?You are a dispatched worker(?:[.\s]|$)|^(?:Automation:|<automation|\[scheduled|\[automated|\[automation|You are running (?:an? )?(?:scheduled|automation))/i.test(
+    text.trimStart(),
   );
+}
+export function injected(text: string) {
+  return /^(?:\[Agent mail|──── From:|# AGENTS\.md instructions|\[Request interrupted by user(?: for tool use)?\]|<(?:environment_context|system-reminder|local-command-[\w-]+|command-(?:name|message|args)|task-notification|bash-(?:input|stdout|stderr)|user_instructions|user_shell_command|turn_aborted)(?:\s|>))/i.test(
+    text.trimStart(),
+  );
+}
+export function projectLabels(entries: Iterable<[string, string]>) {
+  const labels = new Map<string, string>(),
+    used = new Set<string>();
+  for (const [id, label] of entries) {
+    if (labels.has(id) || !label) continue;
+    const base = label.slice(0, 88);
+    let name = base,
+      index = 1;
+    while (used.has(name)) name = `${base} (${++index})`;
+    used.add(name);
+    labels.set(id, name);
+  }
+  return labels;
 }

@@ -102,6 +102,9 @@ try {
   const request = call("plugin", "dev", "request", dir, "wrapped.history");
   assert(request.ok, `${request.error?.code} ${request.error?.data?.requestCode}`);
   assert.deepEqual(request.result.result.years, []);
+  const emptyRun = spawnSync(process.execPath, ["import.js"], { env, cwd: root, encoding: "utf8" });
+  assert.equal(emptyRun.status, 0);
+  assert(!(await Bun.file(`${root}/year.wrapped`).exists()));
   const project = call("repo", "add", "--path", workspace);
   assert(project.ok, project.error?.code);
   const helper = spawnSync(process.execPath, ["import.js"], { env, cwd: root, encoding: "utf8" });

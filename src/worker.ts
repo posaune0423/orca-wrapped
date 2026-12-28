@@ -1,4 +1,4 @@
-import { automated, Collection } from "./stats";
+import { Collection, dispatch, injected, projectLabels } from "./stats";
 
 type Session = {
   sessionId: string;
@@ -8,7 +8,13 @@ type Session = {
   createdAt: number | null;
   hostId: string;
 };
-type Workspace = { id: string; kind: string; project?: string | null; hostId: string | null };
+type Workspace = {
+  id: string;
+  kind: string;
+  project?: string | null;
+  projectId?: string | null;
+  hostId: string | null;
+};
 type Host = {
   host: {
     call(
@@ -24,10 +30,15 @@ type Host = {
 };
 export default function activate(orca: Host) {
   orca.panels.handle("wrapped.history", async () => {
-    const history = await orca.host.call("agent.listSessions", { limit: 200 });
+    let history = await orca.host.call("agent.listSessions", {});
+    if (history.truncated && history.sessions.length < 200)
+      history = await orca.host.call("agent.listSessions", { limit: 200 });
     const scope = await orca.host.call("workspace.list", {});
     const allowed = new Map(
       scope.workspaces.filter((w) => !w.hostId || w.hostId === "local").map((w) => [w.id, w]),
+    );
+    const names = projectLabels(
+      [...allowed.values()].map((w) => [w.projectId ?? w.project ?? w.id, w.project ?? ""]),
     );
     const seen = new Set<string>();
     const totals = new Collection();
@@ -36,18 +47,25 @@ export default function activate(orca: Host) {
       const workspace = s.workspaceId && allowed.get(s.workspaceId);
       const key = JSON.stringify([s.agent, s.sessionId]);
       if (
-        !workspace ||
         s.hostId !== "local" ||
         !s.sessionId ||
         seen.has(key) ||
-        automated(s.title ?? "")
+        dispatch(s.title ?? "") ||
+        injected(s.title ?? "")
       )
         continue;
       seen.add(key);
+      if (!workspace) {
+        totals.skipped++;
+        continue;
+      }
       totals.add({
         session: key,
         date: new Date(s.createdAt ?? NaN),
-        repo: workspace.kind === "worktree" ? workspace.project?.slice(0, 100) : undefined,
+        repo:
+          workspace.kind === "worktree"
+            ? names.get(workspace.projectId ?? workspace.project ?? workspace.id)
+            : undefined,
       });
     }
     return totals.report("history");

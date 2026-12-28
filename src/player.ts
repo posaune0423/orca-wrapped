@@ -41,7 +41,7 @@ function show(data: unknown, isDemo = false) {
   demo = isDemo;
   if (!report.years.length) {
     home(
-      `集計できる日付がありません。日時不明 ${report.undated}件 / 読み取り不可 ${report.skipped}件${report.truncated ? " / 取得上限あり" : ""}`,
+      `集計できる日付がありません。日時不明 ${report.undated}件 / ${report.source === "history" ? "作業場所不明" : "読み取り不可"} ${report.skipped}件${report.truncated ? " / 取得上限あり" : ""}`,
     );
     return;
   }
@@ -68,7 +68,7 @@ function render() {
   const details = `<div class="actions"><button id="download">PNGを保存 ↓</button><button id="copy">文章をコピー</button><button id="compose">Xで下書き ↗</button></div><p class="help" role="status">画像は保存後に自分で添付できます。自動投稿はしません。</p><textarea readonly aria-label="共有テキスト">${caption(card)}</textarea>`;
   main.innerHTML = `<header><button id="home" aria-label="ホーム">◒ WRAPPED</button><select aria-label="年">${report.years.map((item, i) => `<option value="${i}" ${i === selected ? "selected" : ""}>${item.year}</option>`).join("")}</select><span>${demo ? "DEMO · " : ""}${pad(page + 1)} / ${pad(scenes.length)}</span><button id="play" aria-label="${playing ? "停止" : "自動再生"}">${playing ? "Ⅱ" : "▶"}</button></header>
  <section><div class="story"><small>${label}</small>${last ? "" : `<h1 style="--scale:${scale}"><b>${count}</b><em>${value === null ? "" : unit}</em></h1>`}<h2>${title}</h2><p>${copy}</p>${last ? details : ""}</div>${art}</section>
- <aside>${history ? "Orca履歴 · 開始日" : "ローカル履歴 · 入力日"} / ${html(report.zone)} · ${report.truncated ? "取得上限あり" : "一部の記録"}${report.undated ? ` · 日時不明${report.undated}件を除外` : ""}${report.skipped ? ` · 読み取り不可${report.skipped}件` : ""}${history ? " · 自動実行を含む場合あり" : ""}</aside>
+ <aside>${history ? "Orcaの直近履歴 · 開始日" : "ローカル履歴 · 入力日"} / ${html(report.zone)} · ${report.truncated ? "取得上限あり" : "一部の記録"}${report.undated ? ` · 日時不明${report.undated}件を除外` : ""}${report.skipped ? ` · ${history ? "作業場所不明" : "読み取り不可"}${report.skipped}件` : ""}${history ? " · 自動実行を含む場合あり" : ""}</aside>
  <footer><button id="back" aria-label="戻る">←</button><button class="primary" id="next">${last ? "もう一度 ↻" : "次へ →"}</button></footer>`;
   if (last) {
     const canvas = main.querySelector("canvas") as HTMLCanvasElement;

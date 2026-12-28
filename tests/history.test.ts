@@ -18,6 +18,7 @@ test("only local session starts, no title leakage, dedup and missing dates", asy
       item,
       { ...item, sessionId: "missing", createdAt: null },
       { ...item, sessionId: "other", workspaceId: null },
+      { ...item, sessionId: "scheduled", title: "Automation: Test" },
       { ...item, sessionId: "bot", title: "You are a dispatched worker" },
     ],
   };
@@ -35,6 +36,7 @@ test("only local session starts, no title leakage, dedup and missing dates", asy
     years: [{ total: 1, year: 2025, models: [], repos: [["ocean", 1]], longest: null }],
     truncated: true,
     undated: 1,
+    skipped: 1,
   });
   expect(JSON.stringify(result)).not.toMatch(/private|secret|agent/);
 });

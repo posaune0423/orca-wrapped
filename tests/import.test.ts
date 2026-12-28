@@ -124,6 +124,11 @@ test("automatic discovery, provider turns, staff and bot exclusions and authorsh
       "-m",
       "other",
     );
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("commit", "--allow-empty", "--date", createdAt, "-m", "not on a local branch");
+    git("update-ref", "refs/stash", "HEAD");
+    git("update-ref", "refs/remotes/origin/other", "HEAD");
+    git("update-ref", "HEAD", "HEAD^");
     attach(report, { git: [dir, dir], email: "me@example.invalid", prs: [pr, pr], login: "ME" });
     expect(schema.parse(report).years[0]).toMatchObject({ commits: 1, prs: 1 });
   } finally {
@@ -153,4 +158,85 @@ test("100k inputs keep a bounded report and no raw text", () => {
   const result = schema.parse(c.report("logs"));
   expect(result.years[0].total).toBe(100000);
   expect(JSON.stringify(result).length).toBeLessThan(4096);
+});
+test("moving in and out of nested roots preserves human turns without command wrappers or copied UUIDs", async () => {
+  const importer = new Importer(
+    new Map([
+      [cwd, "root"],
+      [join(cwd, "app"), "child"],
+    ]),
+  );
+  mkdirSync(".work", { recursive: true });
+  const dir = mkdtempSync(resolve(".work/moving-"));
+  const user = (uuid: string, text: string, path = cwd, sessionId = "original") => ({
+    type: "user",
+    timestamp: "2026-03-03T01:00:00Z",
+    cwd: path,
+    uuid,
+    sessionId,
+    message: { role: "user", content: text },
+  });
+  try {
+    const rows = [
+      user("a", "修正して"),
+      user("b", "対象外", `${cwd}-other`),
+      { type: "assistant", sessionId: "original", message: { model: "wrong" } },
+      user("c", "説明して You are a dispatched worker", join(cwd, "app", "test")),
+      user("d", "レビューお願い"),
+      user("a", "修正して", cwd, "copy"),
+      ...[
+        "[Request interrupted by user for tool use]",
+        "<bash-input>ls</bash-input>",
+        "<command-message>start",
+        "<task-notification>done",
+        "<bash-stdout>ok",
+      ].map((text, i) => user(`auto${i}`, text)),
+    ];
+    writeFileSync(join(dir, "test.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n"));
+    expect((await importer.scan([dir])).years[0]).toMatchObject({
+      total: 3,
+      models: [],
+      repos: [
+        ["root", 2],
+        ["child", 1],
+      ],
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("Codex fork copies, distinct same-turn steering, injected items and slash model names", async () => {
+  mkdirSync(".work", { recursive: true });
+  const dir = mkdtempSync(resolve(".work/forks-"));
+  const first = codex("base", raw, "orca_desktop", join(cwd, "app"));
+  const child = codex("fork", raw);
+  const message = (text: string) => codex("base", text)[3];
+  const rows = [
+    first[0],
+    { type: "turn_context", payload: { turn_id: "turn-a", model: "openai/gpt-5" } },
+    first[3],
+    message("also test"),
+    message("<user_instructions>skip"),
+    message("<user_shell_command>skip"),
+    message("<turn_aborted>skip"),
+    first[4],
+  ];
+  try {
+    writeFileSync(join(dir, "a.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n"));
+    writeFileSync(
+      join(dir, "b.jsonl"),
+      [
+        { type: "session_meta", payload: { ...child[0].payload, forked_from_id: "base" } },
+        ...rows.slice(1),
+        { type: "turn_context", payload: { turn_id: "new", model: "/private/path" } },
+        message("new"),
+      ]
+        .map((r) => JSON.stringify(r))
+        .join("\n"),
+    );
+    const result = await new Importer(new Map([[cwd, "reef"]])).scan([dir]);
+    expect(result.years[0]).toMatchObject({ total: 3, models: [["openai/gpt-5", 2]] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
