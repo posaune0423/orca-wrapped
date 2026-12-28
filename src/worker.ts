@@ -1,4 +1,4 @@
-import { Collection, dispatch, injected, projectLabels } from "./stats";
+import { agentMail, Collection, dispatch, projectLabels } from "./stats";
 
 type Session = {
   sessionId: string;
@@ -38,7 +38,9 @@ export default function activate(orca: Host) {
       scope.workspaces.filter((w) => !w.hostId || w.hostId === "local").map((w) => [w.id, w]),
     );
     const names = projectLabels(
-      [...allowed.values()].map((w) => [w.projectId ?? w.project ?? w.id, w.project ?? ""]),
+      [...allowed.values()]
+        .filter((w) => w.kind === "worktree")
+        .map((w) => [w.projectId ?? w.project ?? w.id, w.project ?? ""]),
     );
     const seen = new Set<string>();
     const totals = new Collection();
@@ -51,7 +53,7 @@ export default function activate(orca: Host) {
         !s.sessionId ||
         seen.has(key) ||
         dispatch(s.title ?? "") ||
-        injected(s.title ?? "")
+        agentMail(s.title ?? "")
       )
         continue;
       seen.add(key);

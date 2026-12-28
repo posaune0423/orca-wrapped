@@ -155,9 +155,15 @@ export function dispatch(text: string) {
     text.trimStart(),
   );
 }
+export function agentMail(text: string) {
+  return /^(?:\[Agent mail|──── From:)/i.test(text.trimStart());
+}
 export function injected(text: string) {
-  return /^(?:\[Agent mail|──── From:|# AGENTS\.md instructions|\[Request interrupted by user(?: for tool use)?\]|<(?:environment_context|system-reminder|local-command-[\w-]+|command-(?:name|message|args)|task-notification|bash-(?:input|stdout|stderr)|user_instructions|user_shell_command|turn_aborted)(?:\s|>))/i.test(
-    text.trimStart(),
+  return (
+    agentMail(text) ||
+    /^(?:# AGENTS\.md instructions|\[Request interrupted by user(?: for tool use)?\]|<(?:environment_context|system-reminder|local-command-[\w-]+|command-(?:name|message|args)|task-notification|bash-(?:input|stdout|stderr)|user_instructions|user_shell_command|turn_aborted)(?:\s|>))/i.test(
+      text.trimStart(),
+    )
   );
 }
 export function projectLabels(entries: Iterable<[string, string]>) {

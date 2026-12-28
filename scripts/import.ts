@@ -81,6 +81,17 @@ function content(value: unknown) {
         .trim()
     : "";
 }
+function codexPrompt(value: unknown) {
+  return content(value)
+    .replace(/^[ \t]*<(skill|subagent_notification)(?:\s[^>]*)?>[\s\S]*?<\/\1>[ \t]*(?=\r?$)/gim, "")
+    .trim();
+}
+function claudePrompt(value: unknown) {
+  const text = content(value);
+  if (!/^<command-(message|name)>/i.test(text)) return text;
+  if (!/<command-name>\s*\/[^\s<>]+\s*<\/command-name>/i.test(text)) return "";
+  return /<command-args>([\s\S]*?)<\/command-args>/i.exec(text)?.[1].trim() ?? "";
+}
 function modelName(value: unknown) {
   return typeof value === "string" &&
     value.length <= 100 &&
@@ -150,7 +161,7 @@ export class Importer extends Collection {
           p.role === "user" &&
           session.startsWith("codex:")
         ) {
-          text = content(p.content);
+          text = codexPrompt(p.content);
           id = JSON.stringify(["codex", turn || family, r.timestamp, Bun.hash(text).toString()]);
         } else if (
           r.type === "user" &&
@@ -163,7 +174,7 @@ export class Importer extends Collection {
           if (r.isCompactSummary || r.agentId) continue;
           repo = nearest(this.scope, r.cwd);
           session = `claude:${r.sessionId}`;
-          text = content(r.message.content);
+          text = claudePrompt(r.message.content);
           if (pending && text && !injected(text)) {
             this.add(pending);
             pending = undefined;

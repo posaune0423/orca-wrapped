@@ -240,3 +240,44 @@ test("Codex fork copies, distinct same-turn steering, injected items and slash m
     rmSync(dir, { recursive: true, force: true });
   }
 });
+test("Codex keeps steering outside skill and notification blocks; Claude counts only typed slash arguments", async () => {
+  mkdirSync(".work", { recursive: true });
+  const dir = mkdtempSync(resolve(".work/wrappers-"));
+  const skill = "<skill>\n<name>test</name>\n<path>/example/SKILL.md</path>\nレビュー\n</skill>";
+  const notification = '<subagent_notification>\n{"status":"done"}\n</subagent_notification>';
+  const steer = (text: string) => codex("session", text)[3];
+  const command = (uuid: string, name: string, args: string) => ({
+    type: "user",
+    cwd,
+    sessionId: "cl",
+    uuid,
+    timestamp: "2026-03-03T01:00:00Z",
+    message: {
+      role: "user",
+      content: `<command-message>review</command-message>\n<command-name>${name}</command-name>\n<command-args>${args}</command-args>`,
+    },
+  });
+  try {
+    const rows = [
+      ...codex("session", "$deploy を使って修正して"),
+      steer(skill),
+      steer(notification),
+      steer(`${skill}\nテストして`),
+      steer(`追加で調査して\n${notification}`),
+    ];
+    writeFileSync(join(dir, "a.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n"));
+    const commands = [
+      command("a", "/fix", "修正してください"),
+      { type: "assistant", sessionId: "cl", message: { model: "opus" } },
+      command("b", "/fix", "  "),
+      command("c", "init", "ignored"),
+    ];
+    writeFileSync(join(dir, "b.jsonl"), commands.map((r) => JSON.stringify(r)).join("\n"));
+    const y = (await new Importer(new Map([[cwd, "reef"]])).scan([dir])).years[0];
+    expect(y.total).toBe(4);
+    expect(Object.fromEntries(y.categories)).toEqual({ 修正: 2, テスト: 1, 調査: 1 });
+    expect(Object.fromEntries(y.models)).toEqual({ "gpt-5": 3, opus: 1 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

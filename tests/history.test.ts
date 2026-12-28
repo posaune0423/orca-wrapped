@@ -11,11 +11,15 @@ test("only local session starts, no title leakage, dedup and missing dates", asy
     createdAt: new Date(2025, 0, 1).getTime(),
   };
   const data = {
-    workspaces: [{ id: "one", kind: "worktree", project: "ocean", hostId: "local" }],
+    workspaces: [
+      { id: "folder", kind: "folder", projectId: "other", project: "ocean", hostId: null },
+      { id: "one", kind: "worktree", projectId: "project", project: "ocean", hostId: "local" },
+    ],
     truncated: true,
     sessions: [
       item,
       item,
+      { ...item, sessionId: "slash", title: "<command-message>init</command-message>" },
       { ...item, sessionId: "missing", createdAt: null },
       { ...item, sessionId: "other", workspaceId: null },
       { ...item, sessionId: "scheduled", title: "Automation: Test" },
@@ -33,7 +37,7 @@ test("only local session starts, no title leakage, dedup and missing dates", asy
   });
   const result = await read();
   expect(result).toMatchObject({
-    years: [{ total: 1, year: 2025, models: [], repos: [["ocean", 1]], longest: null }],
+    years: [{ total: 2, year: 2025, models: [], repos: [["ocean", 2]], longest: null }],
     truncated: true,
     undated: 1,
     skipped: 1,
