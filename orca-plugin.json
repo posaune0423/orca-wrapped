@@ -1,0 +1,19 @@
+{
+  "manifestVersion": 2,
+  "id": "wrapped",
+  "name": "Orca Wrapped",
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": { "orca": ">=1.4.324" },
+  "description": "ローカルの記録から、Orcaで過ごした1年を振り返る。",
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "contributes": {
+    "panels": [{ "id": "wrapped", "title": "Orca Wrapped", "icon": "activity", "entry": "index.html" }],
+    "customEditors": [
+      { "id": "year", "title": "Orca Wrapped", "extensions": [".wrapped"], "entry": "index.html" }
+    ]
+  },
+  "capabilities": [{ "kind": "history:read" }, { "kind": "workspace:read" }],
+  "main": "worker.mjs"
+}

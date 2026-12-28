@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "module": "Preserve",
+    "target": "ES2023",
+    "moduleResolution": "Bundler",
+    "skipLibCheck": true,
+    "types": ["bun"],
+    "lib": ["DOM", "DOM.Iterable", "ES2023"]
+  },
+  "include": ["src", "scripts", "tests"]
+}

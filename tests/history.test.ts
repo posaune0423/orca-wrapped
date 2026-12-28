@@ -1,0 +1,40 @@
+import { expect, test } from "bun:test";
+import activate from "../src/worker";
+
+test("only local session starts, no title leakage, dedup and missing dates", async () => {
+  const item = {
+    agent: "agent",
+    sessionId: "secret",
+    hostId: "local",
+    title: "private prompt",
+    workspaceId: "one",
+    createdAt: new Date(2025, 0, 1).getTime(),
+  };
+  const data = {
+    workspaces: [{ id: "one", kind: "worktree", project: "ocean", hostId: "local" }],
+    truncated: true,
+    sessions: [
+      item,
+      item,
+      { ...item, sessionId: "missing", createdAt: null },
+      { ...item, sessionId: "other", workspaceId: null },
+      { ...item, sessionId: "bot", title: "You are a dispatched worker" },
+    ],
+  };
+  let read: () => Promise<unknown> = async () => null;
+  activate({
+    host: { call: async () => data },
+    panels: {
+      handle: (_, fn) => {
+        read = fn;
+      },
+    },
+  });
+  const result = await read();
+  expect(result).toMatchObject({
+    years: [{ total: 1, year: 2025, models: [], repos: [["ocean", 1]], longest: null }],
+    truncated: true,
+    undated: 1,
+  });
+  expect(JSON.stringify(result)).not.toMatch(/private|secret|agent/);
+});
