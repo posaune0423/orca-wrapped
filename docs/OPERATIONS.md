@@ -1,0 +1,29 @@
+# Build and operate
+
+## Reproduce
+
+Use Bun 1.4.5, just, zip/unzip, Git and Chromium. The desktop verification also requires Orca 1.4.324 and the local CLI. Run in an isolated checkout. Do not point tests at a signed-in desktop.
+
+```sh
+bun install --frozen-lockfile
+bun run playwright install chromium --only-shell
+just check
+just accept
+just verify-orca
+```
+
+`just check` runs Biome lint and format verification, TypeScript, Bun tests and packaging. `just accept` runs offline headless Chromium on synthetic records at 390×844 and 1440×900. Inspect `evidence/story-*.png`, `evidence/2-*.png` through `11-*.png` and the 1080×1350 `poster-*.png`. The acceptance script compares downloaded bytes with the rendered canvas, varies private fields, checks measured type spacing, and intercepts clipboard and compose actions. It also simulates the desktop frame bridge, including the save payload and editor document. No OS dialog or X submission is part of the test.
+
+`just verify-orca` unzips into a disposable profile below `.work/`, uses a separate HOME and ORCA_USER_DATA_PATH, requests the orcad backend, binds loopback without pairing and checks the grants before approving that build there. The installed folder must register a worker. Orca only allows scripted requests for development folders, so the test loads the same extracted files in development mode. A synthetic Codex session must appear only after workspace registration. The helper must independently find its model. The script stops its process group and removes that profile. A windowless server cannot verify the native save dialog or external browser handoff.
+
+## Data boundaries
+
+The history worker calls `agent.listSessions` and `workspace.list`. It filters workspace and host IDs and deduplicates provider/session pairs. It never opens a transcript. The panel has no persistent store. The independent Bun helper streams existing JSONL from CODEX_HOME (default ~/.codex) and Orca-managed codex-accounts/*/home and claude-profiles/*/home directories below ORCA_USER_DATA_PATH (macOS default ~/Library/Application Support/orca). It never writes into the provider directories. Layout changes can reduce coverage. A registered workspace and recognized provider provenance are required. There is no fallback to scraping Orca's internal databases.
+
+Keep private reports out of version control. Delete them manually when no longer needed. Scope, classification, deduplication and authorship are described in [日本語ガイド](README.ja.md). The importer rejects conflicting output names and fails closed on invalid optional exports. On an empty report, check the active local profile, provider retention and worktree registration. On a failed save use desktop isolated frames. Keep exported files under 4 MB for import through the panel.
+
+## Private CI and release
+
+Linux workflows are manual. Verify free Actions quota and a zero overage spending limit before starting either. Both jobs are limited to eight minutes and superseded runs cancel. A local commit status represents local verification only. There is no push-triggered billable job.
+
+Only with separate release approval, choose a signed-off commit, match its manifest version to an existing vX.Y.Z tag and dispatch Draft from tag against that tag. It builds a draft in the private repository and does not publish. The ZIP contains the installable wrapped folder, the optional import.js and notices. Never install the source root. To roll back, disable the plugin, inspect a previously verified extracted version and reinstall through Orca's normal approval flow. Keep reports separately.

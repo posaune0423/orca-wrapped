@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { daysIn } from "./stats";
 
+z.config({ jitless: true });
 const count = z.number().int().min(0).max(1e9);
 const ranking = z.array(z.tuple([z.string().min(1).max(100), count.positive()])).max(10);
 const year = z

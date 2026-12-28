@@ -23,6 +23,39 @@ function call(...args: string[]) {
   return JSON.parse(text);
 }
 assert.equal(spawnSync("unzip", ["-q", "dist/orca-wrapped.zip", "-d", root]).status, 0);
+const workspace = `${root}/reef`;
+mkdirSync(workspace);
+assert.equal(spawnSync("git", ["init", "-q", workspace], { env }).status, 0);
+const timestamp = "2026-07-01T12:00:00.000Z",
+  id = "12345678-1234-4123-8123-abc123456789";
+const folder = `${env.CODEX_HOME}/sessions/2026/07/01`;
+mkdirSync(folder, { recursive: true });
+const content = [{ type: "input_text", text: "Synthetic test: 実装して" }];
+const rows = [
+  {
+    type: "session_meta",
+    payload: {
+      id,
+      timestamp,
+      cwd: workspace,
+      originator: "orca_desktop",
+      source: "vscode",
+      thread_source: "user",
+      cli_version: "0.100.0",
+    },
+  },
+  { type: "turn_context", payload: { cwd: workspace, turn_id: "a", model: "demo-model" } },
+  { type: "response_item", payload: { type: "message", role: "user", content } },
+  { type: "event_msg", payload: { type: "user_message", message: content[0].text } },
+  {
+    type: "response_item",
+    payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: "done" }] },
+  },
+];
+await Bun.write(
+  `${folder}/rollout-2026-07-01T12-00-00-${id}.jsonl`,
+  `${rows.map((row) => JSON.stringify({ timestamp, ...row })).join("\n")}\n`,
+);
 const server = spawn(
   "orca",
   ["serve", "--bind", "127.0.0.1", "--no-pairing", "--refuse-public", "--json"],
@@ -61,15 +94,29 @@ try {
   load("install");
   const current = call("plugin", "list").result.plugins;
   assert.equal(current.length, initial + 1);
-  console.log(
-    "installed",
-    Object.keys(current.find((p: object) => JSON.stringify(p).includes("local.wrapped"))),
-  );
+  const item = current.find((p: { pluginKey: string }) => p.pluginKey === "local.wrapped");
+  assert(item?.hasWorker && !item.isDev && !item.needsReconsent);
+  console.log("Installed from archive", item.status);
+
   load("dev", "load");
   const request = call("plugin", "dev", "request", dir, "wrapped.history");
   assert(request.ok, `${request.error?.code} ${request.error?.data?.requestCode}`);
   assert.deepEqual(request.result.result.years, []);
-  console.log("Clean install and worker request passed");
+  const project = call("repo", "add", "--path", workspace);
+  assert(project.ok, project.error?.code);
+  const helper = spawnSync(process.execPath, ["import.js"], { env, cwd: root, encoding: "utf8" });
+  assert.equal(helper.status, 0, "helper failed");
+  const aggregate = await Bun.file(`${root}/year.wrapped`).json();
+  assert.equal(aggregate.years[0]?.total, 1);
+  assert.deepEqual(aggregate.years[0].models, [["demo-model", 1]]);
+  const second = call("plugin", "dev", "request", dir, "wrapped.history");
+  assert(second.ok, second.error?.code);
+  assert.equal(second.result.result.years[0]?.total, 1);
+  assert.equal(second.result.result.years[0]?.year, 2026);
+  assert.deepEqual(second.result.result.years[0]?.models, []);
+  assert(!JSON.stringify([aggregate, second.result.result]).includes("Synthetic test"));
+  console.log("1 scoped start, 1 local prompt and model, no prompt text");
+  console.log("Clean install, worker request and packaged CLI passed");
 } finally {
   if (server.pid && server.exitCode === null) {
     const closed = once(server, "exit");

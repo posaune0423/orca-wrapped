@@ -24,7 +24,7 @@ type Host = {
 };
 export default function activate(orca: Host) {
   orca.panels.handle("wrapped.history", async () => {
-    const history = await orca.host.call("agent.listSessions", {});
+    const history = await orca.host.call("agent.listSessions", { limit: 200 });
     const scope = await orca.host.call("workspace.list", {});
     const allowed = new Map(
       scope.workspaces.filter((w) => !w.hostId || w.hostId === "local").map((w) => [w.id, w]),

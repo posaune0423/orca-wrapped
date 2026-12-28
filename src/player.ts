@@ -1,22 +1,30 @@
 import { ocean } from "./art";
 import { sample } from "./demo";
 import { schema } from "./report";
-import { type Report, streak } from "./stats";
+import { caption, intent, poster, summary } from "./share";
+import type { Report } from "./stats";
+import { dayLabel, fmt, html, scenesFor } from "./story";
 
 declare global {
   interface Window {
     orca?: {
+      files?: {
+        saveAs(options: {
+          suggestedName: string;
+          mimeType: string;
+          data: ArrayBuffer;
+        }): Promise<{ status: string }>;
+      };
+      shell?: { openExternal(url: string): Promise<{ opened: boolean }> };
       plugin: { request(key: string): Promise<unknown> };
       document?: { get(): Promise<{ content: { text: string } }> };
     };
   }
 }
 const main = document.querySelector("main") as HTMLElement;
-const fmt = (n: number) => n.toLocaleString("en-US");
-const html = (s: string) =>
-  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 let report: Report;
 let demo = false;
+let generation = 0;
 let selected = 0;
 let page = 0;
 let playing = false;
@@ -40,57 +48,107 @@ function show(data: unknown, isDemo = false) {
   render();
 }
 function home(note = "") {
+  generation++;
   reset();
   main.className = "blue";
-  main.innerHTML = `<header>ORCA / WRAPPED <span>LOCAL ONLY</span></header><section><div><small>YEAR IN REVIEW</small><h1>Orca<br>Wrapped<span>.</span></h1><h2>あなたの1年を、ひと潜り。</h2><p role="status">${html(note)}</p></div>${ocean(2048)}</section><footer><button id="demo">デモ</button><button class="primary" id="pick">.wrappedを開く ↗</button></footer>`;
+  main.innerHTML = `<header>ORCA / WRAPPED <span>LOCAL ONLY</span></header><section><div><small>YEAR IN REVIEW</small><h1>Orca<br>Wrapped<span>.</span></h1><h2>あなたの1年を、ひと潜り。</h2><p role="status">${html(note)}</p>${window.orca ? '<button id="reload">履歴を読み直す</button>' : ""}<p class="help">詳細分析は配布物の <code>bun import.js</code> で集計し、作成されたファイルを開きます。</p></div>${ocean(2048)}</section><footer><button id="demo">デモ</button><button class="primary" id="pick">.wrappedを開く ↗</button></footer>`;
 }
 function render() {
   window.clearTimeout(timer);
   const y = report.years[selected],
     history = report.source === "history";
-  const noun = history ? "セッション" : "プロンプト";
-  const active = y.days.filter(Boolean).length;
-  const peak = y.hours.indexOf(Math.max(...y.hours));
-  const scenes = [
-    [
-      "blue",
-      "THE YEAR",
-      y.total,
-      history ? "回" : "件",
-      history ? "Orcaで始めたセッション" : "Orcaに送ったプロンプト",
-      `記録があったのは${active}日。最も多い日は${fmt(Math.max(...y.days))}回でした。`,
-    ],
-    [
-      "lime",
-      "STREAK",
-      streak(y.days),
-      "日",
-      "いちばん長く続いた日々",
-      `${noun}があった日を、現地の日付で数えました。`,
-    ],
-    [
-      "sky",
-      "PEAK HOUR",
-      peak,
-      "時台",
-      "いちばん活発な時間",
-      `この1時間帯に${fmt(y.hours[peak])}回の${history ? "開始" : "入力"}がありました。`,
-    ],
-  ] as const;
-  const [theme, label, value, unit, title, copy] = scenes[page];
+  const scenes = scenesFor(y, history);
+  const { theme, label, value, unit, title, copy, art } = scenes[page];
   const last = page === scenes.length - 1;
-  main.className = theme;
-  main.innerHTML = `<header><button id="home" aria-label="ホーム">◒ WRAPPED</button><select aria-label="年">${report.years.map((item, i) => `<option value="${i}" ${i === selected ? "selected" : ""}>${item.year}</option>`).join("")}</select><span>${demo ? "DEMO · " : ""}0${page + 1} / 0${scenes.length}</span><button id="play" aria-label="${playing ? "停止" : "自動再生"}">${playing ? "Ⅱ" : "▶"}</button></header>
- <section><div class="story"><small>${label}</small><h1><b>${fmt(value)}</b><em>${unit}</em></h1><h2>${title}</h2><p>${copy}</p></div>${ocean(value)}</section>
- <aside>${history ? "Orca履歴 · 開始日" : "ローカル履歴 · 入力日"} / ${html(report.zone)} · ${report.truncated ? "取得上限あり" : "一部の記録"}${report.undated ? ` · 日時不明${report.undated}件を除外` : ""}</aside>
+  main.className = theme + (last ? " sharing" : "");
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const count = value === null ? "推定不可" : fmt(value);
+  const scale = value === null ? 0.54 : Math.min(1, 4.5 / (count.length + unit.length * 0.32));
+  const card = summary(y, history, demo);
+  const details = `<div class="actions"><button id="download">PNGを保存 ↓</button><button id="copy">文章をコピー</button><button id="compose">Xで下書き ↗</button></div><p class="help" role="status">画像は保存後に自分で添付できます。自動投稿はしません。</p><textarea readonly aria-label="共有テキスト">${caption(card)}</textarea>`;
+  main.innerHTML = `<header><button id="home" aria-label="ホーム">◒ WRAPPED</button><select aria-label="年">${report.years.map((item, i) => `<option value="${i}" ${i === selected ? "selected" : ""}>${item.year}</option>`).join("")}</select><span>${demo ? "DEMO · " : ""}${pad(page + 1)} / ${pad(scenes.length)}</span><button id="play" aria-label="${playing ? "停止" : "自動再生"}">${playing ? "Ⅱ" : "▶"}</button></header>
+ <section><div class="story"><small>${label}</small>${last ? "" : `<h1 style="--scale:${scale}"><b>${count}</b><em>${value === null ? "" : unit}</em></h1>`}<h2>${title}</h2><p>${copy}</p>${last ? details : ""}</div>${art}</section>
+ <aside>${history ? "Orca履歴 · 開始日" : "ローカル履歴 · 入力日"} / ${html(report.zone)} · ${report.truncated ? "取得上限あり" : "一部の記録"}${report.undated ? ` · 日時不明${report.undated}件を除外` : ""}${report.skipped ? ` · 読み取り不可${report.skipped}件` : ""}${history ? " · 自動実行を含む場合あり" : ""}</aside>
  <footer><button id="back" aria-label="戻る">←</button><button class="primary" id="next">${last ? "もう一度 ↻" : "次へ →"}</button></footer>`;
-  const counter = main.querySelector("b");
-  if (counter && !motion.matches) {
+  if (last) {
+    const canvas = main.querySelector("canvas") as HTMLCanvasElement;
+    poster(canvas, card);
+    const status = main.querySelector('[role="status"]') as HTMLElement;
+    const button = main.querySelector("#download") as HTMLButtonElement;
+    button.disabled = true;
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        status.textContent = "画像を作成できませんでした。";
+        return;
+      }
+      const data = await blob.arrayBuffer();
+      button.disabled = false;
+      button.onclick = async () => {
+        const suggestedName = `orca-wrapped-${card.year}.png`;
+        try {
+          if (window.orca) {
+            if (!window.orca.files) throw Error();
+            const result = await window.orca.files.saveAs({
+              suggestedName,
+              mimeType: "image/png",
+              data: data.slice(0),
+            });
+            status.textContent =
+              result.status === "saved" ? "保存しました。" : "保存をキャンセルしました。";
+          } else {
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = suggestedName;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+          }
+        } catch {
+          status.textContent = "保存できません。Orcaのデスクトップ版でお試しください。";
+        }
+      };
+    }, "image/png");
+    main.querySelector("#copy")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(caption(card));
+        status.textContent = "コピーしました。";
+      } catch {
+        main.querySelector("textarea")?.select();
+        status.textContent = "選択した文章を手動でコピーしてください。";
+      }
+    });
+    main.querySelector("#compose")?.addEventListener("click", async () => {
+      try {
+        if (window.orca) {
+          if (!window.orca.shell) throw Error();
+          const result = await window.orca.shell.openExternal(intent(card));
+          if (!result.opened) status.textContent = "下書きを開きませんでした。";
+        } else window.open(intent(card), "_blank", "noopener,noreferrer");
+      } catch {
+        status.textContent = "Xを開けません。文章をコピーしてお使いください。";
+      }
+    });
+  }
+  const slider = main.querySelector<HTMLInputElement>("[type=range]");
+  const output = main.querySelector("output");
+  if (slider && output) {
+    slider.oninput = () => {
+      output.value = dayLabel(y, Number(slider.value));
+    };
+    main.querySelector(".calendar")?.addEventListener("click", (e) => {
+      const index = (e.target as HTMLElement).dataset.day;
+      if (index) {
+        slider.value = index;
+        output.value = dayLabel(y, Number(index));
+      }
+    });
+  }
+  const counter = main.querySelector("h1 b");
+  if (counter && value !== null && !motion.matches) {
     const start = performance.now();
     function frame(time: number) {
       if (!counter?.isConnected) return;
       const t = Math.min(1, Math.max(0, (time - start) / 680));
-      counter.textContent = fmt(Math.round(value * (1 - (1 - t) ** 4)));
+      counter.textContent = fmt(Math.round((value ?? 0) * (1 - (1 - t) ** 4)));
       if (t < 1) requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
@@ -141,6 +199,9 @@ picker.onchange = async () => {
 };
 main.addEventListener("click", (e) => {
   switch ((e.target as HTMLElement).closest("button")?.id) {
+    case "reload":
+      void start();
+      break;
     case "demo":
       show(sample(), true);
       break;
@@ -152,7 +213,7 @@ main.addEventListener("click", (e) => {
   }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.target instanceof HTMLSelectElement) return;
+  if (e.target instanceof HTMLElement && e.target.matches("input,select,textarea")) return;
   const id =
     e.key === "ArrowRight"
       ? "next"
@@ -166,13 +227,32 @@ document.addEventListener("keydown", (e) => {
     document.getElementById(id)?.click();
   }
 });
+let swipe: number | undefined;
+main.addEventListener(
+  "touchstart",
+  (e) => {
+    swipe = (e.target as HTMLElement).closest("input,textarea,button,select")
+      ? undefined
+      : e.touches[0]?.clientX;
+  },
+  { passive: true },
+);
+main.addEventListener("touchend", (e) => {
+  if (swipe === undefined) return;
+  const delta = e.changedTouches[0].clientX - swipe;
+  swipe = undefined;
+  if (Math.abs(delta) > 60) document.getElementById(delta < 0 ? "next" : "back")?.click();
+});
 async function start() {
+  const current = ++generation;
   const host = window.orca;
   if (!host) return home();
   main.textContent = "記録を読み込んでいます…";
   try {
-    if (host.document) show(JSON.parse((await host.document.get()).content.text));
-    else show(await host.plugin.request("wrapped.history"));
+    const data = host.document
+      ? JSON.parse((await host.document.get()).content.text)
+      : await host.plugin.request("wrapped.history");
+    if (current === generation) show(data);
   } catch {
     home("履歴を開けませんでした。ローカル集計かデモをお試しください。");
   }
