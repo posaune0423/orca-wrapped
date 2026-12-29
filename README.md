@@ -25,7 +25,7 @@ The two counts stay separate. Both depend on the records still available. Wrappe
 
 Start **Orca Desktop 1.4.324+**, open a local workspace and enable plugins in Settings. Make sure the `orca` command is on your PATH.
 
-**From a release** · Download `orca-wrapped.zip` and `orca-wrapped.zip.sha256` from [Releases](https://github.com/posaune0423/orca-wrapped/releases/latest) into an empty folder. Run this in that folder. Stop if the checksum fails.
+**From a release** · Download `orca-wrapped.zip` and `orca-wrapped.zip.sha256` from [the latest release](https://github.com/posaune0423/orca-wrapped/releases/latest) into an empty folder. Run this in that folder. Stop if the checksum fails.
 
 ```sh
 shasum -a 256 -c orca-wrapped.zip.sha256 && unzip orca-wrapped.zip
@@ -58,8 +58,6 @@ orca plugin open local.wrapped --panel wrapped
 Choose **WRAPPED → Try demo**. On the empty screen, choose **Try demo** directly. To skip installation and history access, open `wrapped/index.html` in your browser from the built or extracted folder.
 
 Switch years at the top. Use the arrow keys, swipe or select **Next**. Pick a calendar cell to inspect a day. **▶** starts autoplay, **Ⅱ** pauses it and **Replay** starts over. The language menu changes the current scene and its share preview. Each new panel starts in English.
-
-These instructions describe **v0.1.1**. If the latest release is still v0.1.0, use the source build for English. The earlier release has a Japanese interface and only shows retrieval limits in the panel.
 
 ## Import a year
 

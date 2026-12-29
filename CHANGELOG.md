@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1
+## 0.1.1 (2026-12-29)
 
 - Start in English across the story, demo, exports, importer, package and plugin description. Switch to Japanese in the panel at any time.
 - Compare peak days with the active-day median, see the dates and count behind your longest streak, and follow changes in monthly model leaders.
