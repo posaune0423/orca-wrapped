@@ -1,6 +1,12 @@
 # Designing a personal coding recap
 
-Each screen answers one question. The lead number comes from the selected local year. A short sentence supplies a comparison or explains what was counted. The original breaching whale, hand-drawn paths, cobalt, lime and large type carry the story across screen sizes. The app icon in the header identifies the host. It stays separate from the illustration and the share export.
+Each screen answers one question. The lead number comes from the selected local year. A short sentence supplies a comparison or explains what was counted. The ink background, seafoam highlights, monospaced figures and sampled wave lines carry across the player and share preview. The original Orca app icon identifies the host in the panel and recap.
+
+## Film and privacy
+
+The player and local encoders draw the same timeline. The contribution grid defaults to one tile per active day. Enabling daily counts reveals the calendar in two rows of 27 weeks, starting on Sunday. The race compares up to three recognized models and holds December for 1.5 seconds. Annual bars replace the race when monthly rankings are incomplete. Up to four recognized request categories appear. The last 2.5 seconds return to the aggregate card. The caption and PNG stay aggregate-only.
+
+The 4:5 MP4 fits [X’s web video limits](https://help.x.com/en/using-x/x-videos). The GIF loops indefinitely and is capped at 5,000,000 bytes for [mobile sharing on X](https://help.x.com/en/using-x/posting-gifs-and-pictures). The desktop frame offers a save dialog and external links on user activation. Encoding finishes before the save click. Web Share file support depends on the host. No upload API is used.
 
 ## What we took from other recaps
 

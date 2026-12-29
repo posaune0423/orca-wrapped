@@ -2,12 +2,12 @@
 
 [日本語](docs/README.ja.md) · [Install](#install) · [Import a year](#import-a-year) · [Sharing](#sharing) · [Troubleshooting](#troubleshooting)
 
-When did your favorite model change? What did you ask for most? **Orca Wrapped** turns local activity into a story you can explore, then gives you a card with just the numbers.
+When did your favorite model change? What did you ask for most? **Orca Wrapped** turns local activity into a story you can explore, then renders a silent 12-second recap on your device.
 
 An independent community plugin for [Orca Desktop](https://orca.dev/docs). English by default, with Japanese available in the header.
 
 <p align="center">
-  <img src="docs/demo/start.png" width="31%" alt="Demo year with 2,891 prompts and a breaching orca">
+  <img src="docs/demo/start.png" width="31%" alt="Demo year with 2,891 prompts and a cyan wave">
   <img src="docs/demo/streak.png" width="31%" alt="Nine-day streak and calendar of daily prompt counts">
   <img src="docs/demo/months.png" width="31%" alt="The monthly model leader switches from Opus 4.6 to GPT-5.4 in June">
 </p>
@@ -100,13 +100,18 @@ Check the footer for the time zone, missing dates, skipped records and **Retriev
 
 ## Sharing
 
-![Demo share screen with the PNG preview, copy button and X draft action](docs/demo/share.png)
+<p align="center">
+  <img src="docs/demo/recap.gif" width="320" alt="12-second synthetic recap with the activity calendar, model race, request mix, streak, commits and PRs">
+</p>
 
-[View the exported 1080×1350 PNG](docs/demo/poster.png) · The demo shows 2,891 prompts across 241 active days, with a nine-day streak.
+[Share screen](docs/demo/share.png) · [Static PNG](docs/demo/poster.png) · This demo enables all three optional groups. All data is synthetic.
 
-- **Save PNG** saves the preview. **Copy text** copies the caption. **Draft on X** sends the caption to X only when clicked. Attach the image yourself. Wrapped never posts for you.
-- Shared content uses the year, count, active days, longest streak and fixed labels. Capped reports show **Partial 2026** (for example) and **Retrieval limit reached** on both image and text.
-- **Keep `.wrapped` files and private screenshots local.** Reports include project labels. Wrapped does not upload history or store raw prompt text in the report. Names, paths, model rankings and prompts stay off the card. Distinctive numbers may still identify you.
+1. Select **Share** on any story screen. Choose **MP4** (864×1080 H.264, 24 fps), **GIF** (480×600, looping at 10 fps) or **PNG** (1080×1350). If the host lacks H.264 encoding, GIF is selected. Play, pause or scrub the preview. Reduced motion starts paused.
+2. The default animation, PNG and caption use the year, total, active days and longest streak, plus fixed source, demo and coverage labels. Each tile represents one active day without dates. For a film, you can opt into daily activity, recognized models with activity mix and estimated chat span, or commit and PR counts. Check the preview. A model race needs monthly counts that add up to the annual totals. Otherwise you see annual bars. Unknown labels are omitted.
+3. Choose **Create MP4** or **Create GIF**, then **Save**. Cancel or retry locally. PNG is ready to save when selected. **Share file** appears when your device supports sharing that file.
+4. **Copy caption** copies the text. **Draft on X** sends only the caption to X when clicked. Attach the saved file yourself and review it before posting. Wrapped never uploads the file or posts for you.
+
+Keep reports and private screenshots local. Project names, paths, time zones, custom model IDs and prompts stay out of shared media. Distinctive counts or a calendar can still identify you. Capped reports carry a partial-year notice on every frame and in the caption.
 
 ## Troubleshooting
 
@@ -115,8 +120,8 @@ Check the footer for the time zone, missing dates, skipped records and **Retriev
 | Plugin missing or pending | Check `orca plugin list`, enable plugins and review the approval command. Install the built `wrapped/` folder. Opening a panel requires a desktop workspace. |
 | No report created | Check the local profile, registered worktrees and retained logs. No dated prompts means no file. Use a fresh `--out` name ending in `.wrapped`. |
 | File rejected | Select a generated report up to 4,000,000 bytes. A raw log or PR export cannot open as a report. |
-| Save or copy fails | Try Orca Desktop for PNG export. If clipboard access is blocked, copy the selected caption manually. |
+| Save or copy fails | Try Orca Desktop to save files. Switch to GIF if video encoding fails. If clipboard access is blocked, copy the selected caption manually. |
 
 The Orca app icon identifies the host application. Copyright © 2026 Lovecast Inc. [Source and license](docs/DESIGN.md#orca-app-icon). This project has no endorsement from Orca or Stably AI.
 
-[Build and verification](docs/OPERATIONS.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · Includes [Zod](https://github.com/colinhacks/zod) under MIT.
+[Build and verification](docs/OPERATIONS.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · Includes [Zod](https://github.com/colinhacks/zod), [gifenc](https://github.com/mattdesl/gifenc) and [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) under MIT.

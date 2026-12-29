@@ -2,7 +2,7 @@ import { type Language, words } from "./language";
 import { ocean } from "./art";
 import { sample } from "./demo";
 import { schema } from "./report";
-import { caption, intent, poster, summary } from "./share";
+import { studio } from "./studio";
 import type { Report } from "./stats";
 import { dayLabel, fmt, html, scenesFor } from "./story";
 
@@ -59,9 +59,12 @@ let generation = 0;
 let selected = 0;
 let page = 0;
 let playing = false;
+let dispose: (() => void) | undefined;
 let timer: number | undefined;
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 function reset() {
+  dispose?.();
+  dispose = undefined;
   window.clearTimeout(timer);
   playing = false;
   selected = page = 0;
@@ -88,9 +91,9 @@ function home(note: Note = "") {
               "履歴を開けませんでした。ローカル集計かデモをお試しください。",
             )
           : "";
-  main.className = "blue";
+  main.className = "landing";
   main.innerHTML = `<header><div class="brand">${brand}</div><span>${tr("LOCAL ONLY", "端末内のみ")}</span>${language()}</header>
- <section><div><small>${tr("COMMUNITY PLUGIN", "コミュニティ製プラグイン")}</small><h1>Orca<br>Wrapped<span>.</span></h1><h2>${tr("Your year in code.", "Orcaで過ごした1年。")}</h2><p role="status">${html(message)}</p>${window.orca ? `<button id="reload">${tr("Reload history", "履歴を読み直す")}</button>` : ""}<p class="help">${tr("For prompt insights, run <code>bun import.js</code> in the extracted folder and open your report.", "詳細分析は配布物の<code>bun import.js</code>で集計し、作成されたファイルを開きます。")}</p></div>${ocean(2048)}</section>
+ <section><div><small>${tr("COMMUNITY PLUGIN", "コミュニティ製プラグイン")}</small><h1>Orca<br>Wrapped<span>.</span></h1><h2>${tr("Your year with AI, in code.", "Orcaで過ごした1年。")}</h2><p role="status">${html(message)}</p>${window.orca ? `<button id="reload">${tr("Reload history", "履歴を読み直す")}</button>` : ""}<p class="help">${tr("For prompt insights, run <code>bun import.js</code> in the extracted folder and open your report.", "詳細分析は配布物の<code>bun import.js</code>で集計し、作成されたファイルを開きます。")}</p></div>${ocean(2048)}</section>
  <footer><button id="demo">${tr("Try demo", "デモ")}</button><button class="primary" id="pick">${tr("Open .wrapped", ".wrappedを開く")} ↗</button></footer>`;
   main.querySelector(".brand")?.prepend(icon);
 }
@@ -110,18 +113,19 @@ main.addEventListener("change", (event) => {
   document.getElementById(field.id)?.focus({ preventScroll: true });
 });
 function render() {
+  dispose?.();
+  dispose = undefined;
   window.clearTimeout(timer);
   const y = report.years[selected],
     history = report.source === "history";
   const scenes = scenesFor(y, history, lang);
   const { theme, label, value, unit, title, copy, art } = scenes[page];
   const last = page === scenes.length - 1;
-  main.className = theme + (last ? " sharing" : "");
+  main.className = theme + (last ? " sharing" : " reading");
   const pad = (n: number) => String(n).padStart(2, "0");
   const count = value === null ? tr("N/A", "推定不可") : fmt(value);
   const scale = value === null ? 0.54 : Math.min(1, 4.5 / (count.length + unit.length * 0.32));
-  const card = summary(y, report, demo);
-  const details = `<div class="actions"><button id="download">${tr("Save PNG", "PNGを保存")} ↓</button><button id="copy">${tr("Copy text", "文章をコピー")}</button><button id="compose">${tr("Draft on X", "Xで下書き")} ↗</button></div><p class="help" role="status">${tr("Attach the PNG yourself. Nothing posts automatically.", "画像は保存後に自分で添付できます。自動投稿はしません。")}</p><textarea readonly aria-label="${tr("Share text", "共有テキスト")}">${caption(card, lang)}</textarea>`;
+  const details = '<div class="controls"></div>';
   const year = selector(
     "year",
     tr("Year", "年"),
@@ -132,78 +136,14 @@ function render() {
   main.innerHTML = `<header><button id="home" class="brand" aria-label="${tr("Home", "ホーム")}">${brand}</button>${year}${language()}<span>${demo ? tr("DEMO · ", "デモ · ") : ""}${pad(page + 1)} / ${pad(scenes.length)}</span><button id="play" aria-label="${playing ? tr("Pause", "停止") : tr("Play", "自動再生")}">${playing ? "Ⅱ" : "▶"}</button></header>
  <section><div class="story"><small>${label}</small>${last ? "" : `<h1 style="--scale:${scale}"><b>${count}</b><em>${value === null ? "" : unit}</em></h1>`}<h2>${title}</h2><p>${copy}</p>${last ? details : ""}</div>${art}</section>
  <aside>${history ? tr("Recent session starts", "Orcaの直近履歴 · 開始日") : tr("Local prompts", "ローカル履歴 · 入力日")} · ${html(report.zone)} · ${html(scope(report))}</aside>
- <footer><button id="back" aria-label="${tr("Back", "戻る")}">←</button><button class="primary" id="next">${last ? tr("Replay ↻", "もう一度 ↻") : tr("Next →", "次へ →")}</button></footer>`;
+ <footer><button id="back" aria-label="${tr("Back", "戻る")}">←</button><button class="primary" id="next">${last ? tr("Replay ↻", "もう一度 ↻") : tr("Next →", "次へ →")}</button>${last ? "" : `<button id="jump">${tr("Share", "共有")} ↗</button>`}</footer>`;
   main.querySelector(".brand")?.prepend(icon);
-  if (last) {
-    const canvas = main.querySelector("canvas") as HTMLCanvasElement;
-    poster(canvas, card, lang);
-    const status = main.querySelector('[role="status"]') as HTMLElement;
-    const button = main.querySelector("#download") as HTMLButtonElement;
-    button.disabled = true;
-    canvas.toBlob(async (blob) => {
-      if (!blob) {
-        status.textContent = tr("Could not create the image.", "画像を作成できませんでした。");
-        return;
-      }
-      const data = await blob.arrayBuffer();
-      button.disabled = false;
-      button.onclick = async () => {
-        const suggestedName = `orca-wrapped-${card.year}.png`;
-        try {
-          if (window.orca) {
-            if (!window.orca.files) throw Error();
-            const result = await window.orca.files.saveAs({
-              suggestedName,
-              mimeType: "image/png",
-              data: data.slice(0),
-            });
-            status.textContent =
-              result.status === "saved"
-                ? tr("Saved.", "保存しました。")
-                : tr("Save canceled.", "保存をキャンセルしました。");
-          } else {
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(blob);
-            link.download = suggestedName;
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-          }
-        } catch {
-          status.textContent = tr(
-            "Could not save. Try Orca Desktop.",
-            "保存できません。Orcaのデスクトップ版でお試しください。",
-          );
-        }
-      };
-    }, "image/png");
-    main.querySelector("#copy")?.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(caption(card, lang));
-        status.textContent = tr("Copied.", "コピーしました。");
-      } catch {
-        main.querySelector("textarea")?.select();
-        status.textContent = tr(
-          "Copy the selected text manually.",
-          "選択した文章を手動でコピーしてください。",
-        );
-      }
-    });
-    main.querySelector("#compose")?.addEventListener("click", async () => {
-      try {
-        if (window.orca) {
-          if (!window.orca.shell) throw Error();
-          const result = await window.orca.shell.openExternal(intent(card, lang));
-          if (!result.opened)
-            status.textContent = tr("Draft did not open.", "下書きを開きませんでした。");
-        } else window.open(intent(card, lang), "_blank", "noopener,noreferrer");
-      } catch {
-        status.textContent = tr(
-          "Could not open X. Copy the text instead.",
-          "Xを開けません。文章をコピーしてお使いください。",
-        );
-      }
-    });
-  }
+  if (last) dispose = studio(main, y, report, demo, lang, icon);
+  main.querySelector("#jump")?.addEventListener("click", () => {
+    playing = false;
+    page = scenes.length - 1;
+    render();
+  });
   const slider = main.querySelector<HTMLInputElement>("[type=range]");
   const output = main.querySelector("output");
   if (slider && output) {

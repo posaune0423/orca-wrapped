@@ -25,6 +25,8 @@ await Bun.write(`${dir}/worker.mjs`, await bundle("src/worker.ts", "node"));
 for (const name of ["LICENSE", "orca-plugin.json"]) await copyFile(name, `${dir}/${name}`);
 await Bun.write("dist/import.js", await bundle("scripts/import.ts", "bun"));
 await copyFile("node_modules/zod/LICENSE", `${dir}/ZOD-LICENSE`);
+await copyFile("node_modules/gifenc/LICENSE.md", `${dir}/GIFENC-LICENSE`);
+await copyFile("node_modules/mp4-muxer/LICENSE", `${dir}/MP4-MUXER-LICENSE`);
 await copyFile("assets/ORCA-LICENSE", `${dir}/ORCA-LICENSE`);
 await copyFile("README.md", "dist/README.md");
 await mkdir("dist/docs", { recursive: true });
@@ -34,6 +36,7 @@ for (const name of ["LICENSE", "CHANGELOG.md"]) await copyFile(name, `dist/${nam
 const screenshots = ["start", "streak", "months", "share", "poster", "mix"].map(
   (name) => `docs/demo/${name}.png`,
 );
+screenshots.push("docs/demo/recap.gif");
 await mkdir("dist/docs/demo", { recursive: true });
 for (const image of screenshots) await copyFile(image, `dist/${image}`);
 await rm("dist/orca-wrapped.zip", { force: true });

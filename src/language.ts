@@ -18,3 +18,7 @@ const legacy = new Map([...labels].map(([en, ja]) => [ja, en]));
 export function category(name: string, language: Language) {
   return language === "ja" ? (labels.get(name) ?? name) : (legacy.get(name) ?? name);
 }
+export function publicCategory(name: string) {
+  const key = category(name, "en");
+  return labels.has(key) ? key : undefined;
+}

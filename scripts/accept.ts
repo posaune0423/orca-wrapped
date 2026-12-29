@@ -106,6 +106,7 @@ try {
     assert(await page.getByText("デモ", { exact: true }).isVisible());
     await checkChoices();
     await page.selectOption("#language", "en");
+    await page.screenshot({ path: `evidence/home-${width}.png` });
     await page.locator("#demo").click();
     await page.locator(".story").waitFor();
     await checkChoices();
@@ -180,6 +181,7 @@ try {
     }
     assert.equal(await page.locator("body").getAttribute("data-url"), null);
     assert(Number(await page.locator("canvas").getAttribute("data-gap")) >= 20);
+    await page.locator("#png").click();
     const download = page.waitForEvent("download");
     await page.locator("#download").click();
     const path = `evidence/poster-${width}.png`;
@@ -320,6 +322,7 @@ try {
     const labels = await page.locator("canvas").getAttribute("data-labels");
     assert.match(labels ?? "", /Partial 2026/);
     assert.match(labels ?? "", /Retrieval limit reached/);
+    await page.locator("#png").click();
     await page.locator("#download").click();
     await page.locator('body[data-saved="true"]').waitFor();
     await page.locator("#compose").click();

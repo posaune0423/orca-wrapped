@@ -302,12 +302,12 @@ export function scenesFor(y: Year, history: boolean, lang: Language = "en"): Sce
     tr("SHARE", "共有"),
     n,
     "",
-    tr("Your numbers, ready to share.", "数字だけを1枚に。"),
+    tr("Your year in 12 seconds.", "1年を12秒で。"),
     tr(
-      "Only totals, active days and your longest streak appear with the year. Check the preview first.",
-      "年と回数、活動日、最長連続日だけを載せます。共有前に確認してください。",
+      "Totals and streak only by default. Add details to your film below.",
+      "初期設定は年・回数・活動日数・最長連続日数のみ。動画に追加する項目を選べます。",
     ),
-    `<canvas width="1080" height="1350" aria-label="${tr("Share card preview", "共有カードのプレビュー")}"></canvas>`,
+    `<div class="preview"><canvas width="1080" height="1350" aria-label="${tr("Share card preview", "共有カードのプレビュー")}"></canvas><div class="transport"><button id="preview"></button><input id="seek" aria-label="${tr("Preview time", "再生位置")}" type="range" min="0" max="12" step="0.01"><span id="time"></span></div></div>`,
   );
   return pages;
 }

@@ -41,6 +41,7 @@ export function sample() {
     }
   }
   const r = c.report("logs");
+  r.zone = "UTC";
   for (const y of r.years) {
     y.prs = Math.floor(y.total / 23);
     y.commits = Math.floor(y.total / 4);
