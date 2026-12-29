@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { sample } from "../src/demo";
+import { shine } from "../src/lights";
 import { months } from "../src/labels";
 import { rolling, windowDays } from "../src/plates";
 import { scenesFor } from "../src/story";
 import { Collection } from "../src/stats";
+import { edge, frameFor, Pen } from "../src/pen";
 import { render } from "./pen";
 
 // Artwork sizes in CSS pixels, from a small phone to a wide window.
@@ -36,6 +38,42 @@ test("every light has a place and no light disappears at any artwork size", () =
         (l) => l.alpha && (l.x - l.r < 0 || l.x + l.r > frame.w || l.y - l.r < 0 || l.y + l.r > frame.h),
       );
       expect(`${name}: ${outside.length}`).toBe(`${name}: 0`);
+    }
+});
+test("the margin is at least 20 px in a narrow panel and 48 px on a desktop", () => {
+  for (const [width, least] of [
+    [280, 20],
+    [320, 20],
+    [390, 24],
+    [600, 36],
+    [768, 48],
+    [1440, 48],
+    [1920, 64],
+  ]) {
+    expect(edge(width)).toBeGreaterThanOrEqual(least);
+    for (const height of [300, 600, 900]) {
+      const frame = frameFor(width, height);
+      expect((frame.side * width) / frame.w).toBeCloseTo(edge(width));
+    }
+  }
+});
+test("lights stay out of the margin while they move", () => {
+  const y = sample().years[0],
+    scenes = scenesFor(y, false);
+  for (const [width, height] of sizes)
+    for (const [i, { key, plate }] of scenes.entries()) {
+      if (!i) continue;
+      const from = render(scenes[i - 1].plate, y.total, width, height).lights,
+        { lights, frame } = render(plate, y.total, width, height);
+      let least = frame.w;
+      const arc = (x: number, _: number, r: number) => {
+        least = Math.min(least, x - r, frame.w - x - r);
+      };
+      const ctx = { arc, beginPath() {}, fill() {} } as unknown as CanvasRenderingContext2D;
+      for (const beat of [0.15, 0.3, 0.45, 0.6, 0.75, 0.9])
+        shine(new Pen(ctx, frame), from, lights, beat);
+      // A light on a line or a tile may reach past its center by its own radius.
+      expect(least, `${key} at ${width}x${height}`).toBeGreaterThan(frame.side - 6);
     }
 });
 test("the calendar keeps one legible line per month at any artwork size", () => {

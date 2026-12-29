@@ -39,9 +39,10 @@ export function total(
       const headY = frame.wide ? (top + bottom - foot - head.height) / 2 : bottom - foot - head.height;
       const area = frame.wide
         ? {
+            // The caption under the disc ends on the last line.
             x: left + column + width * 0.29,
-            y: (top + bottom) / 2 - 24,
-            r: Math.min(width * 0.25, (bottom - top) / 2),
+            y: (top - 24 + bottom - 56 * k) / 2,
+            r: Math.min(width * 0.25, (bottom - 56 * k - top + 24) / 2),
           }
         : {
             x: frame.w / 2,
@@ -104,7 +105,9 @@ export function swell(year: number, days: number[], one: string, head: Head): Pl
         200,
         base - (frame.wide && peak.end / days.length > 0.6 ? top + 215 * k : ceiling),
       );
-      const x = (day: number) => ((day + 0.5) * frame.w) / days.length;
+      // The ring around a peak on the first or last day stays in line with the text.
+      const ring = 16 * k,
+        x = (day: number) => left + ring + ((day + 0.5) * (width - 2 * ring)) / days.length;
       const y = (v: number) => base - (height * v) / peak.value;
       const contours = Array.from({ length: 15 }, (_, i) => {
         const depth = i / 15;
@@ -162,8 +165,8 @@ export function swell(year: number, days: number[], one: string, head: Head): Pl
           for (const v of lines) {
             pen.path(
               [
-                [0, y(v)],
-                [frame.w, y(v)],
+                [left, y(v)],
+                [pen.right, y(v)],
               ],
               ground.line,
               2,
@@ -174,8 +177,8 @@ export function swell(year: number, days: number[], one: string, head: Head): Pl
           pen.uncover(ease((beat - 0.25) / 0.6), () => {
             for (const c of [...contours].reverse()) pen.path(c.line, c.color, c.width, c.alpha);
           });
-          monthStarts(year).forEach((d, i) => {
-            pen.text(months[i], x(d + 15), bottom, {
+          monthStarts(year).forEach((d, i, starts) => {
+            pen.text(months[i], x((d + (starts[i + 1] ?? days.length) - 1) / 2), bottom, {
               ...small(pen),
               size: 34 * k,
               align: "center",

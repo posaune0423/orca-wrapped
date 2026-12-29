@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 (2026-12-29)
+
+- Give every chart the same side margin as the text, from 20 px in a narrow panel to 48 px or more on a desktop. The 14-day wave no longer touches the edges in the panel, the editor or exports, and a peak on the first or last day of the year is fully visible.
+- Keep captions clear of the bottom edge in short windows, and keep moving lights out of the margins.
+- Line up the controls and the share screen with the artwork.
+
 ## 0.3.0 (2026-12-29)
 
 - Replace the decorative wave with one light per prompt. The same lights form a disc, a 14-day wave with a labeled peak, a dated calendar, a clock of local hours, running model totals and more. Large years state how many prompts one light covers.

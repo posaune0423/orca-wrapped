@@ -64,19 +64,48 @@ export function mix(from: string, to: string, t: number) {
   return color;
 }
 
-export type Frame = { w: number; h: number; wide: boolean; film: boolean; k: number };
+export type Frame = {
+  w: number;
+  h: number;
+  wide: boolean;
+  film: boolean;
+  k: number;
+  // Clear space at the sides and below the last line of type.
+  side: number;
+  foot: number;
+};
+// The side margin in CSS pixels. `--edge` in style.css follows the same rule for the controls.
+export const edge = (width: number) => Math.max(Math.min(48, Math.max(20, width * 0.063)), width / 30);
 // Portrait art is 1080 units across. Landscape art is 1000 units high.
 export function frameFor(width: number, height: number, film = false): Frame {
   const wide = width > height * 1.15;
   if (wide) {
     // A short window shows the art smaller, so its type takes more units.
     const k = 0.6 * Math.min(1.25, Math.max(1, 560 / height));
-    return { w: (1000 * width) / height, h: 1000, wide, film, k };
+    const px = 1000 / height;
+    return {
+      w: width * px,
+      h: 1000,
+      wide,
+      film,
+      k,
+      side: edge(width) * px,
+      foot: Math.max(48, 28 * px),
+    };
   }
   const h = (1080 * height) / width;
   // Short portrait art gives up type size, never the chart. The limit keeps labels near 9 px.
   const k = film ? 1 : Math.min(1, Math.max(h / 1500, 280 / width));
-  return { w: 1080, h, wide, film, k };
+  const px = 1080 / width;
+  return {
+    w: 1080,
+    h,
+    wide,
+    film,
+    k,
+    side: film ? 68 : edge(width) * px,
+    foot: film ? 130 : Math.max(64, 22 * px),
+  };
 }
 
 export type Style = {
@@ -105,10 +134,10 @@ export class Pen {
     readonly frame: Frame,
   ) {
     this.k = frame.k;
-    this.left = frame.wide ? 64 : 68;
+    this.left = frame.side;
     this.right = frame.w - this.left;
     this.top = frame.wide ? 150 : 40 + 160 * frame.k;
-    this.bottom = frame.film ? frame.h - 130 : frame.h - (frame.wide ? 48 : 64);
+    this.bottom = frame.h - frame.foot;
   }
   get width() {
     return this.right - this.left;

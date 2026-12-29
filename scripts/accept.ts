@@ -30,6 +30,12 @@ const sizes = [
   [820, 1180],
   [1024, 600],
   [1024, 768],
+  // Short windows.
+  [320, 480],
+  [390, 520],
+  [600, 520],
+  [768, 520],
+  [1440, 560],
 ];
 // These scenes are made of lights. The demo year has 2,479 of them.
 const made = ["total", "swell", "hours", "models", "shift", "mix", "projects"];
@@ -135,6 +141,27 @@ async function checkArt(
         words = canvas.words ?? [],
         ratio = canvas.width / canvas.clientWidth,
         found: string[] = [];
+      // The gap between the artwork's edges and the nearest mark, in CSS pixels.
+      if (canvas.closest("#art")) {
+        const { width, height } = canvas,
+          data = canvas.getContext("2d")?.getImageData(0, 0, width, height).data ?? [];
+        const gap = { left: width, right: width, top: height, bottom: height };
+        for (let i = 0; i < data.length; i += 4) {
+          const away = Math.abs(data[i] - data[0]) + Math.abs(data[i + 1] - data[1]);
+          if (away + Math.abs(data[i + 2] - data[2]) < 25) continue;
+          const x = (i / 4) % width,
+            y = Math.floor(i / 4 / width);
+          gap.left = Math.min(gap.left, x);
+          gap.right = Math.min(gap.right, width - 1 - x);
+          gap.top = Math.min(gap.top, y);
+          gap.bottom = Math.min(gap.bottom, height - 1 - y);
+        }
+        const wide = canvas.clientWidth >= 768;
+        for (const [side, n] of Object.entries(gap)) {
+          const least = wide && (side === "left" || side === "right") ? 32 : 16;
+          if (n / ratio < least) found.push(`${side} margin is ${Math.round(n / ratio)} px`);
+        }
+      }
       if (words.length < 3) found.push("no type");
       if (canvas.lost) found.push(`${canvas.lost} lights without a place`);
       if ((canvas.lit ?? 0) < lights) found.push(`only ${canvas.lit} lights`);
@@ -167,6 +194,9 @@ async function checkChrome(page: Page, name: string) {
     if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(document.querySelector("main")?.textContent ?? ""))
       found.push("Japanese text");
     const art = document.querySelector("#art")?.getBoundingClientRect();
+    for (const row of document.querySelectorAll("header,footer,aside"))
+      if (Number.parseFloat(getComputedStyle(row).paddingLeft) < Math.min(20, innerWidth / 16))
+        found.push(`tight ${row.localName}`);
     for (const item of document.querySelectorAll<HTMLElement>("button,input,textarea,a,label")) {
       const box = item.getBoundingClientRect();
       if (!box.width) continue;

@@ -18,7 +18,7 @@ export function dial(hours: number[], one: string, hour: string, head: Head): Pl
       const R = space / 2 - 46 * k,
         inner = R * 0.42;
       const cx = frame.wide ? left + width * 0.72 : frame.w / 2,
-        cy = frame.wide ? (top + bottom) / 2 - 15 : (top + words.height + 40 + bottom) / 2;
+        cy = frame.wide ? (top + bottom) / 2 - 22 : (top + words.height + 40 + bottom) / 2;
       const high = Math.max(...hours),
         reach = R - inner - 34 * k,
         bar = ((2 * Math.PI * inner) / 24) * 0.74;
