@@ -19,7 +19,7 @@ The lights that form the opening disc travel into every later scene. No scene in
 
 Every scale starts at zero. Axis labels say **so far** for running totals and **in a month** for single months. Model colors stay the same between scenes, passed checks for common color vision deficiencies, and always come with a name. Type is [Archivo](https://github.com/Omnibus-Type/Archivo), embedded from `@fontsource-variable/archivo` 5.3.1 under the SIL Open Font License 1.1. The notice ships as `wrapped/ARCHIVO-LICENSE`.
 
-The year is set as type on the artwork and is never a control. Navigation sits above and below the composition, so the player and the exports show the same clean frame. In short portrait windows the type shrinks before the charts do. The interface, exports and captions are in English. Japanese prompts are still recognized, and Japanese category names in older reports appear in English.
+The year is set as type on the artwork and is never a control. Navigation sits above and below the composition, so the player and the exports show the same clean frame. Charts, axes, labels and controls share one side margin: 6.3% of the width, at least 20 px and at most 48 px, then a thirtieth of the width on windows wider than 1,440 px. Moving lights stay inside it. In short portrait windows the type shrinks before the charts do. The interface, exports and captions are in English. Japanese prompts are still recognized, and Japanese category names in older reports appear in English.
 
 ## Motion
 

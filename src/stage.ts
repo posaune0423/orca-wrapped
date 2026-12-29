@@ -77,7 +77,7 @@ export class Stage {
   private masthead(ground: Ground) {
     const { pen, labels, logo } = this,
       { ctx, frame } = pen;
-    const k = frame.wide ? 0.62 : frame.k,
+    const k = frame.wide ? frame.k * (0.62 / 0.6) : frame.k,
       y = frame.wide ? 44 : 20 + 40 * k,
       size = 84 * k;
     pen.ground = ground;

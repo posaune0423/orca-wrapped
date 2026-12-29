@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { chromium, type Page } from "playwright";
 
 import { sample } from "../src/demo";
+import { edge } from "../src/pen";
 import { Collection, type Report } from "../src/stats";
 
 type Word = { text: string; box: [number, number, number, number]; size: number };
@@ -30,6 +31,12 @@ const sizes = [
   [820, 1180],
   [1024, 600],
   [1024, 768],
+  // Short windows.
+  [320, 480],
+  [390, 520],
+  [600, 520],
+  [768, 520],
+  [1440, 560],
 ];
 // These scenes are made of lights. The demo year has 2,479 of them.
 const made = ["total", "swell", "hours", "models", "shift", "mix", "projects"];
@@ -135,6 +142,27 @@ async function checkArt(
         words = canvas.words ?? [],
         ratio = canvas.width / canvas.clientWidth,
         found: string[] = [];
+      // The gap between the artwork's edges and the nearest mark, in CSS pixels.
+      if (canvas.closest("#art")) {
+        const { width, height } = canvas,
+          data = canvas.getContext("2d")?.getImageData(0, 0, width, height).data ?? [];
+        const gap = { left: width, right: width, top: height, bottom: height };
+        for (let i = 0; i < data.length; i += 4) {
+          const away = Math.abs(data[i] - data[0]) + Math.abs(data[i + 1] - data[1]);
+          if (away + Math.abs(data[i + 2] - data[2]) < 25) continue;
+          const x = (i / 4) % width,
+            y = Math.floor(i / 4 / width);
+          gap.left = Math.min(gap.left, x);
+          gap.right = Math.min(gap.right, width - 1 - x);
+          gap.top = Math.min(gap.top, y);
+          gap.bottom = Math.min(gap.bottom, height - 1 - y);
+        }
+        const wide = canvas.clientWidth >= 768;
+        for (const [side, n] of Object.entries(gap)) {
+          const least = wide && (side === "left" || side === "right") ? 32 : 16;
+          if (n / ratio < least) found.push(`${side} margin is ${Math.round(n / ratio)} px`);
+        }
+      }
       if (words.length < 3) found.push("no type");
       if (canvas.lost) found.push(`${canvas.lost} lights without a place`);
       if ((canvas.lit ?? 0) < lights) found.push(`only ${canvas.lit} lights`);
@@ -159,7 +187,8 @@ async function checkArt(
 }
 // Controls sit outside the artwork, on screen and in one row each.
 async function checkChrome(page: Page, name: string) {
-  const faults = await page.evaluate(() => {
+  const inset = edge(page.viewportSize()?.width ?? 0);
+  const faults = await page.evaluate((inset) => {
     const found: string[] = [];
     if (document.documentElement.scrollWidth > innerWidth) found.push("horizontal overflow");
     if (document.querySelector("select")) found.push("select");
@@ -167,6 +196,10 @@ async function checkChrome(page: Page, name: string) {
     if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(document.querySelector("main")?.textContent ?? ""))
       found.push("Japanese text");
     const art = document.querySelector("#art")?.getBoundingClientRect();
+    for (const row of document.querySelectorAll("header,footer,aside"))
+      for (const side of ["paddingLeft", "paddingRight"] as const)
+        if (Math.abs(Number.parseFloat(getComputedStyle(row)[side]) - inset) > 0.5)
+          found.push(`${row.localName} ${side} is not ${inset}`);
     for (const item of document.querySelectorAll<HTMLElement>("button,input,textarea,a,label")) {
       const box = item.getBoundingClientRect();
       if (!box.width) continue;
@@ -177,7 +210,7 @@ async function checkChrome(page: Page, name: string) {
         found.push(`cut label: ${item.id}`);
     }
     return found;
-  });
+  }, inset);
   assert.deepEqual(faults, [], `${name}: ${faults.join("; ")}`);
 }
 async function openFile(page: Page, data: unknown) {
@@ -297,6 +330,15 @@ async function story(width: number) {
   console.log(width, "story passed");
 }
 
+const fitted = (page: Page) =>
+  page.waitForFunction(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("#art canvas");
+    return (
+      canvas &&
+      Math.abs(canvas.width - canvas.clientWidth * devicePixelRatio) <= 1 &&
+      Math.abs(canvas.height - canvas.clientHeight * devicePixelRatio) <= 1
+    );
+  });
 async function resized(list: number[][]) {
   const { page, problems } = await open(390);
   await page.click("#demo");
@@ -304,14 +346,7 @@ async function resized(list: number[][]) {
   for (const [width, height] of list) {
     await page.setViewportSize({ width, height });
     if ((await sceneOf(page)) === "share") await page.click("#next");
-    await page.waitForFunction(() => {
-      const canvas = document.querySelector<HTMLCanvasElement>("#art canvas");
-      return (
-        canvas &&
-        Math.abs(canvas.width - canvas.clientWidth * devicePixelRatio) <= 1 &&
-        Math.abs(canvas.height - canvas.clientHeight * devicePixelRatio) <= 1
-      );
-    });
+    await fitted(page);
     assert.deepEqual(await walk(page, `demo at ${width}x${height}`, true), chapters);
   }
   assert.deepEqual(problems, []);
@@ -416,6 +451,40 @@ function crowded() {
   y.commits = 12345;
   y.prs = 0;
   return report;
+}
+// One session, then a hundred on the next day, so the peak can be put on any date.
+function peakOn(month: number, day: number) {
+  const c = new Collection();
+  for (let i = 0; i < 101; i++)
+    c.add({ date: new Date(2026, month, i ? day : day - 1, 12), session: `s${i}` });
+  return c.report("history");
+}
+// The caption wraps in the narrowest landscape art, right where a raised peak label can reach it.
+async function peaks(months: number[]) {
+  const { page, problems } = await open(390);
+  for (const month of months) {
+    await openFile(page, peakOn(month, 7 + month));
+    await page.locator(".playing").waitFor();
+    await page.click("#next");
+    for (const [width, height] of [
+      [390, 844],
+      [700, 700],
+      [740, 740],
+      [768, 780],
+      [800, 780],
+      [860, 780],
+      [960, 780],
+      [1024, 600],
+      [1440, 900],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await fitted(page);
+      assert.equal(await sceneOf(page), "swell");
+      await checkArt(page, `peak in month ${month + 1} at ${width}x${height}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
 }
 function everyDay() {
   const report = sample(),
@@ -588,6 +657,8 @@ try {
     ...widths.flatMap((width) => [story(width), states(width)]),
     resized(sizes.slice(0, half)),
     resized(sizes.slice(half)),
+    peaks([0, 2, 4, 6, 8, 10]),
+    peaks([1, 3, 5, 7, 9, 11]),
   ]);
   // Pause stops a reveal partway by the clock, so it runs without the other pages.
   runs.push(...(await Promise.allSettled([pause()])));
@@ -595,6 +666,7 @@ try {
   const failed = runs.flatMap((run) => (run.status === "rejected" ? [run.reason] : []));
   for (const error of failed) console.error(error instanceof Error ? error.message : error);
   assert.equal(failed.length, 0, `${failed.length} runs failed`);
+  console.log("Peaks in every month passed");
   console.log(sizes.map((size) => size.join("x")).join(", "), "passed");
 } finally {
   await browser.close();
