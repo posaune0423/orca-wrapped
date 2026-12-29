@@ -138,6 +138,10 @@ function play(selected: number) {
     playing = false,
     timer = 0,
     frame = 0,
+    // Where the scene stands: its reveal from 0 to 1, then its reading time.
+    beat = 1,
+    left = dwell,
+    since = 0,
     day: number | undefined,
     stage: Stage | undefined,
     from: Scene | undefined,
@@ -157,19 +161,37 @@ function play(selected: number) {
   const homeButton = byId("home") as HTMLButtonElement;
   homeButton.textContent = data.years.length > 1 ? "All years" : "Home";
 
-  function paint(beat = 1) {
+  function paint() {
     if (page < share) stage?.draw(scenes[page].plate, beat, from?.plate, day);
   }
+  // Runs the reveal from wherever it stands.
   function animate() {
     cancelAnimationFrame(frame);
-    if (motion.matches) return paint();
-    const start = performance.now();
+    if (motion.matches) beat = 1;
+    if (beat >= 1) return paint();
+    const start = performance.now() - beat * pace;
     const tick = (now: number) => {
-      const beat = Math.min(1, Math.max(0, now - start) / pace);
-      paint(beat);
+      beat = Math.min(1, Math.max(0, now - start) / pace);
+      paint();
       if (beat < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
+  }
+  function complete() {
+    cancelAnimationFrame(frame);
+    beat = 1;
+    paint();
+  }
+  function wait() {
+    window.clearTimeout(timer);
+    since = performance.now();
+    timer = window.setTimeout(() => {
+      playing = page + 1 < share;
+      go(page + 1, scenes[page]);
+    }, left);
+  }
+  function label() {
+    (byId("play") as HTMLButtonElement).textContent = playing ? "Pause" : "Play";
   }
   function resize() {
     const { clientWidth, clientHeight } = art;
@@ -184,7 +206,6 @@ function play(selected: number) {
       { year: period({ year: y.year, truncated: data.truncated }), demo },
       icon,
     );
-    cancelAnimationFrame(frame);
     paint();
   }
   function inspect(index: number) {
@@ -211,9 +232,8 @@ function play(selected: number) {
     next_.textContent = last ? "Replay" : "Next";
     next_.classList.toggle("primary", !last);
     (byId("jump") as HTMLButtonElement).hidden = last;
-    const toggle = byId("play") as HTMLButtonElement;
-    toggle.textContent = playing ? "Pause" : "Play";
-    toggle.hidden = last;
+    label();
+    (byId("play") as HTMLButtonElement).hidden = last;
     main.dataset.scene = last ? "share" : scene.key;
     const calendar = !last && scene.key === "days";
     (main.querySelector("aside label") as HTMLElement).hidden = !calendar;
@@ -234,12 +254,10 @@ function play(selected: number) {
       .slice(1)
       .map((text) => `<p>${html(text)}</p>`)
       .join("")}`;
+    beat = 0;
+    left = dwell;
     animate();
-    if (playing)
-      timer = window.setTimeout(() => {
-        playing = page + 1 < share;
-        go(page + 1, scenes[page]);
-      }, dwell);
+    if (playing) wait();
   }
   const move = (next: number) => {
     playing = false;
@@ -247,16 +265,24 @@ function play(selected: number) {
   };
   homeButton.onclick = () => home();
   (byId("play") as HTMLButtonElement).onclick = () => {
+    // The scene stays as it is. Pause holds the frame and Play continues from it.
     playing = !playing;
-    go(page, undefined);
+    label();
+    if (playing) {
+      animate();
+      wait();
+      return;
+    }
+    window.clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    left = Math.max(0, left - (performance.now() - since));
   };
   (byId("next") as HTMLButtonElement).onclick = () => move(page === share ? 0 : page + 1);
   (byId("back") as HTMLButtonElement).onclick = () => (page ? move(page - 1) : home());
   (byId("jump") as HTMLButtonElement).onclick = () => move(share);
   slider.oninput = () => {
-    cancelAnimationFrame(frame);
     inspect(Number(slider.value));
-    paint();
+    complete();
   };
   canvas.onclick = (event) => {
     if (page === share || scenes[page].key !== "days") return;
@@ -267,9 +293,8 @@ function play(selected: number) {
       (event.clientY - box.top) / box.height,
     );
     if (index === undefined) return;
-    cancelAnimationFrame(frame);
     inspect(index);
-    paint();
+    complete();
   };
   const observer = new ResizeObserver(resize);
   observer.observe(art);

@@ -3,7 +3,7 @@
 ## 0.3.0 (2026-12-29)
 
 - Replace the decorative wave with one light per prompt. The same lights form a disc, a 14-day wave with a labeled peak, a dated calendar, a clock of local hours, running model totals and more. Large years state how many prompts one light covers.
-- Give each insight its own composition with units, scales that start at zero and direct labels. Tell apart a quiet day from a day without a record, and running totals from single months.
+- Give each insight its own composition with units, scales that start at zero and direct labels. Tell apart a quiet day from a day without a record, and running totals from single months. A model outside a month's top ten is worked out from the other totals or marked unknown, never shown as zero.
 - Choose a year before playback when there is more than one. The year is now type on the artwork, and every control sits outside it.
 - Use English throughout the panel, exports, captions, demo and importer. The language menu is gone and a saved Japanese setting has no effect. Japanese prompts are still recognized, version 1 reports still open, and `--lang` is accepted and ignored.
 - Loop the 12-second film without a cut, hold each scene still for reading, and show complete scenes with reduced motion. Privacy defaults and the three opt-ins are unchanged.

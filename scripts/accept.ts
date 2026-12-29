@@ -7,7 +7,7 @@ import { sample } from "../src/demo";
 import { Collection, type Report } from "../src/stats";
 
 type Word = { text: string; box: [number, number, number, number]; size: number };
-type Drawn = HTMLCanvasElement & { words?: Word[] };
+type Drawn = HTMLCanvasElement & { words?: Word[]; lit?: number; lost?: number };
 
 mkdirSync("evidence", { recursive: true });
 const { contributes } = await Bun.file("dist/wrapped/orca-plugin.json").json();
@@ -15,6 +15,24 @@ const panel = pathToFileURL(`dist/wrapped/${contributes.panels[0].entry}`).href;
 const editorUrl = pathToFileURL(`dist/wrapped/${contributes.customEditors[0].entry}`).href;
 const widths = [390, 1440];
 const heightOf = (width: number) => (width < 1000 ? 844 : 900);
+// Around the change between portrait and landscape art, and the sizes of small phones and panels.
+const sizes = [
+  [320, 568],
+  [390, 667],
+  [480, 600],
+  [560, 750],
+  [600, 750],
+  [600, 800],
+  [640, 750],
+  [700, 800],
+  [768, 780],
+  [768, 1024],
+  [820, 1180],
+  [1024, 600],
+  [1024, 768],
+];
+// These scenes are made of lights. The demo year has 2,479 of them.
+const made = ["total", "swell", "hours", "models", "shift", "mix", "projects"];
 const chapters = [
   "total",
   "swell",
@@ -32,11 +50,11 @@ const chapters = [
 ];
 const browser = await chromium.launch({ headless: true });
 
-async function open(width: number) {
+async function open(width: number, reducedMotion: "reduce" | "no-preference" = "reduce") {
   // A Japanese device must still get the English product.
   const page = await browser.newPage({
     viewport: { width, height: heightOf(width) },
-    reducedMotion: "reduce",
+    reducedMotion,
     offline: true,
     hasTouch: true,
     locale: "ja-JP",
@@ -65,11 +83,18 @@ async function open(width: number) {
     };
     // Keep the type of the current frame, so its bounds and wording can be read back.
     const proto = CanvasRenderingContext2D.prototype,
-      { fillText, fillRect } = proto;
+      { fillText, fillRect, arc } = proto;
     proto.fillRect = function (x, y, w, h) {
       if (!x && !y && w * this.getTransform().a >= this.canvas.width - 1)
-        (this.canvas as Drawn).words = [];
+        Object.assign(this.canvas, { words: [], lit: 0, lost: 0 });
       fillRect.call(this, x, y, w, h);
+    };
+    proto.arc = function (x, y, r, start, end) {
+      const canvas = this.canvas as Drawn,
+        { a } = this.getTransform();
+      if (!Number.isFinite(x + y + r)) canvas.lost = (canvas.lost ?? 0) + 1;
+      else if (this.globalAlpha > 0.05 && r * a > 0.2) canvas.lit = (canvas.lit ?? 0) + 1;
+      arc.call(this, x, y, r, start, end);
     };
     proto.fillText = function (text, x, y) {
       const m = this.measureText(text),
@@ -99,27 +124,37 @@ const pixels = (page: Page, selector = "#art canvas") =>
   page.locator(selector).evaluate((c) => (c as HTMLCanvasElement).toDataURL());
 
 // Every label must fit inside the artwork, stay clear of the others and remain readable.
-async function checkArt(page: Page, name: string, selector = "#art canvas") {
-  const faults = await page.locator(selector).evaluate((element) => {
-    const canvas = element as Drawn,
-      words = canvas.words ?? [],
-      ratio = canvas.width / canvas.clientWidth,
-      found: string[] = [];
-    if (words.length < 3) found.push("no type");
-    for (const [i, { text, box, size }] of words.entries()) {
-      if (box[0] < -1 || box[1] < -1 || box[2] > canvas.width + 1 || box[3] > canvas.height + 1)
-        found.push(`clipped: ${text}`);
-      if (canvas.closest("#art") && size / ratio < 7.5) found.push(`small: ${text} ${size / ratio}`);
-      for (const other of words.slice(i + 1)) {
-        const w = Math.min(box[2], other.box[2]) - Math.max(box[0], other.box[0]),
-          h = Math.min(box[3], other.box[3]) - Math.max(box[1], other.box[1]);
-        if (w > 1 && h > 1) found.push(`overlap: ${text} / ${other.text}`);
+async function checkArt(
+  page: Page,
+  name: string,
+  { selector = "#art canvas", cut = false, lights = 0 } = {},
+) {
+  const faults = await page.locator(selector).evaluate(
+    (element, { cut, lights }) => {
+      const canvas = element as Drawn,
+        words = canvas.words ?? [],
+        ratio = canvas.width / canvas.clientWidth,
+        found: string[] = [];
+      if (words.length < 3) found.push("no type");
+      if (canvas.lost) found.push(`${canvas.lost} lights without a place`);
+      if ((canvas.lit ?? 0) < lights) found.push(`only ${canvas.lit} lights`);
+      for (const [i, { text, box, size }] of words.entries()) {
+        if (box[0] < -1 || box[1] < -1 || box[2] > canvas.width + 1 || box[3] > canvas.height + 1)
+          found.push(`clipped: ${text}`);
+        if (!cut && text.endsWith("…")) found.push(`cut: ${text}`);
+        if (canvas.closest("#art") && size / ratio < 7.5) found.push(`small: ${text} ${size / ratio}`);
+        for (const other of words.slice(i + 1)) {
+          const w = Math.min(box[2], other.box[2]) - Math.max(box[0], other.box[0]),
+            h = Math.min(box[3], other.box[3]) - Math.max(box[1], other.box[1]);
+          if (w > 1 && h > 1) found.push(`overlap: ${text} / ${other.text}`);
+        }
       }
-    }
-    if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(words.map((w) => w.text).join("")))
-      found.push("Japanese label");
-    return found;
-  });
+      if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(words.map((w) => w.text).join("")))
+        found.push("Japanese label");
+      return found;
+    },
+    { cut, lights },
+  );
   assert.deepEqual(faults, [], `${name}: ${faults.join("; ")}`);
 }
 // Controls sit outside the artwork, on screen and in one row each.
@@ -155,14 +190,17 @@ async function openFile(page: Page, data: unknown) {
     buffer: Buffer.from(JSON.stringify(data)),
   });
 }
-async function walk(page: Page, name: string) {
+async function walk(page: Page, name: string, demo = false) {
   const seen: string[] = [];
   for (;;) {
     const key = (await sceneOf(page)) ?? "";
     seen.push(key);
     await checkChrome(page, `${name} ${key}`);
     if (key === "share") return seen;
-    await checkArt(page, `${name} ${key}`);
+    await checkArt(page, `${name} ${key}`, {
+      cut: name === "crowded",
+      lights: demo && made.includes(key) ? 2000 : 0,
+    });
     await page.click("#next");
   }
 }
@@ -195,7 +233,7 @@ async function story(width: number) {
     await checkChrome(page, key);
     await shot(key);
     if (key === "share") break;
-    await checkArt(page, key);
+    await checkArt(page, key, { lights: made.includes(key) ? 2000 : 0 });
     const spoken = await page.locator(".spoken").innerText();
     assert(spoken.length > 20 && (await page.getAttribute("#art canvas", "aria-label")));
     if (key === "days") {
@@ -234,7 +272,7 @@ async function story(width: number) {
   assert(create && create.y + create.height < heightOf(width), "Create is below the first screen");
   assert.equal(await page.locator(".extras :checked").count(), 0);
   assert.equal(await page.getAttribute("body", "data-url"), null);
-  await checkArt(page, "card", "#share canvas");
+  await checkArt(page, "card", { selector: "#share canvas", lights: 2000 });
   await page.click("#png");
   await page.locator("#download").waitFor();
   const download = page.waitForEvent("download");
@@ -254,19 +292,90 @@ async function story(width: number) {
   await page.click("#next");
   assert.equal(await sceneOf(page), "total");
 
-  if (width === 390)
-    for (const size of [320, 480, 768, 1024]) {
-      await page.setViewportSize({ width: size, height: size < 1000 ? 780 : 700 });
-      if ((await sceneOf(page)) === "share") await page.click("#next");
-      await page.waitForFunction(() => {
-        const canvas = document.querySelector<HTMLCanvasElement>("#art canvas");
-        return canvas && Math.abs(canvas.width - canvas.clientWidth * devicePixelRatio) <= 1;
-      });
-      assert.deepEqual(await walk(page, `demo at ${size}`), chapters);
-    }
   assert.deepEqual(problems, []);
   await page.close();
   console.log(width, "story passed");
+}
+
+async function resized(list: number[][]) {
+  const { page, problems } = await open(390);
+  await page.click("#demo");
+  await page.click("[data-year='0']");
+  for (const [width, height] of list) {
+    await page.setViewportSize({ width, height });
+    if ((await sceneOf(page)) === "share") await page.click("#next");
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>("#art canvas");
+      return (
+        canvas &&
+        Math.abs(canvas.width - canvas.clientWidth * devicePixelRatio) <= 1 &&
+        Math.abs(canvas.height - canvas.clientHeight * devicePixelRatio) <= 1
+      );
+    });
+    assert.deepEqual(await walk(page, `demo at ${width}x${height}`, true), chapters);
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
+}
+
+// Pause holds the frame it was pressed on, and Play continues from that frame.
+async function pause() {
+  const { page, problems } = await open(390, "no-preference");
+  const lit = () => page.locator("#art canvas").evaluate((c) => (c as Drawn).lit ?? 0);
+  const press = () => page.locator("#play").dispatchEvent("click");
+  const hold = async (name: string) => {
+    // Read the frame in the same task as the click, before any other frame can be drawn.
+    const [before, after] = await page.evaluate(() => {
+      const canvas = document.querySelector("#art canvas") as HTMLCanvasElement,
+        frame = canvas.toDataURL();
+      document.querySelector<HTMLElement>("#play")?.click();
+      return [frame, canvas.toDataURL()];
+    });
+    assert.equal(await page.innerText("#play"), "Play");
+    assert(before === after, `${name}: Pause changed the frame`);
+    await page.waitForTimeout(400);
+    assert((await pixels(page)) === before, `${name}: the frame moved while paused`);
+    return before;
+  };
+  await page.click("#demo");
+  await page.click("[data-year='0']");
+  await page.waitForTimeout(1700);
+  const settled = await pixels(page);
+  await press();
+  await page.waitForTimeout(300);
+  assert((await pixels(page)) === settled, "Play restarted a finished scene");
+  assert((await hold("finished scene")) === settled);
+
+  // Stop halfway through a reveal, resume, and end on the same picture as an uninterrupted one.
+  await page.click("#next");
+  await press();
+  await page.waitForTimeout(500);
+  const half = await hold("reveal");
+  assert((await lit()) > 2000);
+  await press();
+  await page.waitForTimeout(100);
+  const next = await pixels(page);
+  assert(next !== half, "Play did not continue the reveal");
+  await page.waitForTimeout(1500);
+  await hold("resumed scene");
+  const whole = await wordsOf(page);
+  assert.match(whole, /^318 prompts$/m);
+  assert.equal(await sceneOf(page), "swell");
+
+  // An inspected day survives Pause, and reading time carries over instead of starting again.
+  await page.click("#next");
+  await page.fill("#day", "19");
+  await press();
+  await page.waitForTimeout(4000);
+  await hold("inspected day");
+  assert.match(await page.locator("output").innerText(), /^Jan 20: /);
+  await press();
+  const start = Date.now();
+  await page.locator('main[data-scene="streak"]').waitFor();
+  assert(Date.now() - start < 3500, "Play started the reading time again");
+  assert.deepEqual(problems, []);
+  await page.close();
+  console.log("Pause passed");
 }
 
 function session() {
@@ -326,7 +435,10 @@ async function sampleFilm(page: Page, name: string) {
   const first = await seek(page, 0);
   for (const seconds of [1.5, 2.7, 4, 5.8, 7.6, 9.3]) {
     await seek(page, seconds);
-    await checkArt(page, `${name} film at ${seconds} s`, "#share canvas");
+    await checkArt(page, `${name} film at ${seconds} s`, {
+      selector: "#share canvas",
+      cut: name === "crowded",
+    });
   }
   // The last frame equals the first, so the loop has no cut.
   assert.equal(await seek(page, 12), first);
@@ -471,7 +583,18 @@ async function desktop(page: Page, width: number) {
 
 try {
   // Each run has its own page, so both widths and both sets can share the time.
-  await Promise.all(widths.flatMap((width) => [story(width), states(width)]));
+  const half = Math.ceil(sizes.length / 2);
+  const runs = await Promise.allSettled([
+    ...widths.flatMap((width) => [story(width), states(width)]),
+    resized(sizes.slice(0, half)),
+    resized(sizes.slice(half)),
+    pause(),
+  ]);
+  // Report every failing run, not only the first.
+  const failed = runs.flatMap((run) => (run.status === "rejected" ? [run.reason] : []));
+  for (const error of failed) console.error(error instanceof Error ? error.message : error);
+  assert.equal(failed.length, 0, `${failed.length} runs failed`);
+  console.log(sizes.map((size) => size.join("x")).join(", "), "passed");
 } finally {
   await browser.close();
 }

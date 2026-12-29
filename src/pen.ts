@@ -64,13 +64,19 @@ export function mix(from: string, to: string, t: number) {
   return color;
 }
 
-export type Frame = { w: number; h: number; wide: boolean; film: boolean };
+export type Frame = { w: number; h: number; wide: boolean; film: boolean; k: number };
 // Portrait art is 1080 units across. Landscape art is 1000 units high.
 export function frameFor(width: number, height: number, film = false): Frame {
   const wide = width > height * 1.15;
-  return wide
-    ? { w: (1000 * width) / height, h: 1000, wide, film }
-    : { w: 1080, h: (1080 * height) / width, wide, film };
+  if (wide) {
+    // A short window shows the art smaller, so its type takes more units.
+    const k = 0.6 * Math.min(1.25, Math.max(1, 560 / height));
+    return { w: (1000 * width) / height, h: 1000, wide, film, k };
+  }
+  const h = (1080 * height) / width;
+  // Short portrait art gives up type size, never the chart. The limit keeps labels near 9 px.
+  const k = film ? 1 : Math.min(1, Math.max(h / 1500, 280 / width));
+  return { w: 1080, h, wide, film, k };
 }
 
 export type Style = {
@@ -98,10 +104,10 @@ export class Pen {
     readonly ctx: CanvasRenderingContext2D,
     readonly frame: Frame,
   ) {
-    this.k = frame.wide ? 0.6 : 1;
+    this.k = frame.k;
     this.left = frame.wide ? 64 : 68;
     this.right = frame.w - this.left;
-    this.top = frame.wide ? 150 : 200;
+    this.top = frame.wide ? 150 : 40 + 160 * frame.k;
     this.bottom = frame.film ? frame.h - 130 : frame.h - (frame.wide ? 48 : 64);
   }
   get width() {

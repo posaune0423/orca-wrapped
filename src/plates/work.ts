@@ -46,7 +46,16 @@ export function dial(hours: number[], one: string, hour: string, head: Head): Pl
         tied = hours.filter((v) => v === high).length > 1;
       return {
         lights: settle(lights, n),
-        words: (beat) => words.draw(left, frame.wide ? (top + bottom - words.height) / 2 : top, beat),
+        words(beat) {
+          words.draw(left, frame.wide ? (top + bottom - words.height) / 2 : top, beat);
+          for (const v of rings)
+            pen.text(fmt(v), cx + 8, cy - inner - (reach * v) / high - 6, {
+              ...small(pen),
+              size: 32 * k,
+              halo: true,
+              alpha: stage(beat, 0.25),
+            });
+        },
         draw(beat) {
           const a = stage(beat, 0.25),
             grow = ease((beat - 0.35) / 0.5);
@@ -86,14 +95,8 @@ export function dial(hours: number[], one: string, hour: string, head: Head): Pl
               alpha: a,
             });
           }
-          for (const v of rings)
-            pen.text(fmt(v), cx + 8, cy - inner - (reach * v) / high - 6, {
-              ...small(pen),
-              size: 32 * k,
-              alpha: a,
-            });
           pen.text(hour, cx, cy + 12 * k, {
-            size: 104 * k,
+            size: Math.min(104 * k, inner * 0.5),
             weight: 850,
             expanded: true,
             align: "center",

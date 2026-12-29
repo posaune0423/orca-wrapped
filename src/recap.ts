@@ -1,4 +1,5 @@
 import { publicCategory } from "./labels";
+import { known, monthlySpans } from "./monthly";
 import { type Card, summary } from "./share";
 import type { Report, Row, Year } from "./stats";
 
@@ -9,7 +10,6 @@ export type Recap = {
   models?: Row[];
   monthly?: number[][];
   otherModels?: number;
-  monthlyOther?: number[];
   mix?: Row[];
   span?: number;
   commits?: number;
@@ -91,13 +91,20 @@ function safeRows(rows: Row[], label: (s: string) => string | undefined) {
 }
 const other = "Other";
 const model = (name: string) => models.get(name.toLowerCase());
-type Breakdown = Pick<Recap, "models" | "monthly" | "otherModels" | "monthlyOther">;
+type Breakdown = Pick<Recap, "models" | "monthly" | "otherModels">;
 // Exports group unknown IDs under one label. The private story passes them through.
+export const modelMonths = (y: Year, unknown?: (name: string) => string) =>
+  monthlySpans(
+    y,
+    (id) => model(id) ?? unknown?.(id) ?? other,
+    (label) => label === other || model(label) !== undefined,
+  );
 export function modelBreakdown(y: Year, limit = 3, unknown?: (name: string) => string): Breakdown {
-  const label = (name: string) => model(name) ?? unknown?.(name) ?? other;
-  const annual = safeRows(y.models, label);
-  const months = monthlyRows(y, unknown).map((rows) => new Map(rows));
-  const combined = new Map(safeRows(y.months.flat(), label));
+  const annual = safeRows(y.models, (name) => model(name) ?? unknown?.(name) ?? other);
+  const months = modelMonths(y, unknown).labels;
+  const combined = new Map(
+    Array.from(months, ([name, spans]): Row => [name, spans.reduce((sum, s) => sum + s.low, 0)]),
+  );
   // A report keeps only ten IDs per leaderboard. A full annual list can omit
   // aliases found in separate months. Use one source, never add both together.
   const canRecover =
@@ -108,23 +115,17 @@ export function modelBreakdown(y: Year, limit = 3, unknown?: (name: string) => s
   if (!totals.length) return {};
   const result: Breakdown = {};
   const top = totals.filter(([name]) => unknown || name !== other).slice(0, limit);
-  const named = new Set(top.map(([name]) => name));
-  const remainder = (rows: Iterable<Row>) => {
-    let sum = 0;
-    for (const [name, n] of rows) if (!named.has(name)) sum += n;
-    return sum;
-  };
   if (top.length) result.models = top;
-  const rest = remainder(totals);
+  const rest = totals.reduce((sum, [, n]) => sum + n, 0) - top.reduce((sum, [, n]) => sum + n, 0);
   if (rest) result.otherModels = rest;
-  if (totals.length === combined.size && totals.every(([name, n]) => combined.get(name) === n)) {
-    if (top.length) result.monthly = top.map(([name]) => months.map((m) => m.get(name) ?? 0));
-    if (rest) result.monthlyOther = months.map(remainder);
-  }
+  // Running totals need every month of every line, and must end at the count for the year.
+  const monthly = top.map(([name]) => (months.get(name) ?? []).map(known));
+  const complete = monthly.every(
+    (line, i) => line.reduce<number>((sum, n) => sum + (n ?? Number.NaN), 0) === top[i][1],
+  );
+  if (top.length && complete) result.monthly = monthly.map((line) => line.map((n) => n ?? 0));
   return result;
 }
-export const monthlyRows = (y: Year, unknown?: (name: string) => string) =>
-  y.months.map((rows) => safeRows(rows, (name) => model(name) ?? unknown?.(name) ?? other));
 
 export function recap(y: Year, report: Report, demo: boolean, options: Options = {}): Recap {
   const film: Recap = { card: summary(y, report, demo) };

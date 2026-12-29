@@ -11,7 +11,8 @@ import {
 } from "./labels";
 import { grounds, series } from "./pen";
 import * as plates from "./plates";
-import { modelBreakdown, monthlyRows } from "./recap";
+import { drawn, leaders, type Span } from "./monthly";
+import { modelBreakdown, modelMonths } from "./recap";
 import { unitName } from "./share";
 import { idle, longestRun, type Row, streak, type Year } from "./stats";
 
@@ -34,6 +35,7 @@ export function monthShift(rows: Row[][]) {
 }
 const tied = (rows: Row[]) => rows[0]?.[1] === rows[1]?.[1];
 const list = (rows: Row[]) => rows.map(([name, n]) => `${name} ${fmt(n)}`).join(", ");
+const least = ({ low, high }: Span) => (low === high ? fmt(low) : `at least ${fmt(low)}`);
 export const dayLabel = (y: Year, index: number) =>
   `${dayName(y.year, index)}: ${y.days[index] ? fmt(y.days[index]) : "no record"}`;
 export function hourName(hour: number) {
@@ -64,7 +66,7 @@ export function scenesFor(y: Year, history: boolean): Scene[] {
 
   if (n > 1) {
     const { values, peak } = plates.rolling(y.days);
-    const again = values.lastIndexOf(peak.value) > peak.end + 1;
+    const again = values.lastIndexOf(peak.value) >= peak.end + plates.windowDays;
     const title = `Your high tide ${again ? "first came" : "was"} ${rangeName(y.year, peak.start, peak.end)}.`;
     const copy = `${count(peak.value, one)} in ${plates.windowDays} days. The crest is a running ${plates.windowDays}-day count.`;
     add(title, copy, "", plates.swell(y.year, y.days, one, heading({ title, copy })));
@@ -122,7 +124,7 @@ export function scenesFor(y: Year, history: boolean): Scene[] {
     if (models) {
       const [name, value] = models[0];
       const title = `${name} ${tied(models) ? "tied for first" : "led the way"}.`;
-      const copy = `${fmt(value)} of your ${count(y.total, one)} in total. ${monthly ? "Each line adds up month by month." : "Only identified models are ranked."}`;
+      const copy = `${fmt(value)} of your ${count(y.total, one)} in total. ${monthly ? "Each line adds up month by month." : "Some monthly counts are missing, so bars show the whole year."}`;
       const head = heading({ title, copy }),
         rest = otherModels ? `All other models: ${fmt(otherModels)}` : undefined;
       add(
@@ -134,30 +136,47 @@ export function scenesFor(y: Year, history: boolean): Scene[] {
           : plates.rows("models", grounds.abyss, models, head, rest, (i) => series[i]),
       );
     }
-    // A model keeps its color from the previous scene.
-    const colorOf = (name: string) =>
-      series[models?.findIndex((row) => row[0] === name) ?? -1] ?? "#ffffff";
-    const byMonth = monthlyRows(y, (name) => name);
-    const shift = monthShift(byMonth);
+    const byMonth = modelMonths(y, (name) => name),
+      lead = leaders(byMonth);
+    const shift = monthShift(lead.map((row) => (row ? [[row.name, row.span.low]] : [])));
     if (shift) {
       const { from, to } = shift,
         month = shift.month - 1;
-      const at = (m: number, name: string) => byMonth[m].find((row) => row[0] === name)?.[1] ?? 0;
+      const at = (m: number, name: string) => byMonth.labels.get(name)?.[m] ?? { low: 0, high: 0 };
+      // A model keeps its color from the previous scene. Models outside it get their own.
+      const colorOf = (name: string, spare: string) =>
+        series[models?.findIndex((row) => row[0] === name) ?? -1] ?? spare;
+      const spans = lead.map((_, m) => [at(m, from), at(m, to)]);
+      const won = at(month, to),
+        before = at(month, from);
       const title = `${to} took the lead in ${monthName(month)}.`;
-      const copy = `${count(at(month, to), one)} that month, against ${fmt(at(month, from))} for ${from}.`;
+      const copy = `${won.low === won.high ? "" : "At least "}${count(won.low, one)} that month${
+        drawn(before) === undefined
+          ? `. The count for ${from} is unknown because it fell outside the top 10.`
+          : `, against ${least(before)} for ${from}.`
+      }`;
       add(
         title,
         copy,
-        byMonth
-          .map((rows, m) => `${months[m]} ${rows.length ? list(rows.slice(0, 1)) : "no record"}`)
+        lead
+          .map(
+            (row, m) =>
+              `${months[m]} ${row ? `${row.name} ${least(row.span)}` : y.months[m].length ? "no clear leader" : "no record"}`,
+          )
           .join(", "),
         plates.crossing(
           {
             from,
             to,
-            colors: [colorOf(from), colorOf(to)],
+            colors: [colorOf(from, "#ffffff"), colorOf(to, "#8496d8")],
             month,
-            months: byMonth.map((_, m) => [at(m, from), at(m, to)]),
+            months: spans.map((pair) => [drawn(pair[0]), drawn(pair[1])]),
+            note: [
+              spans.flat().some((s) => drawn(s) === undefined) && "? Not in that month's top 10.",
+              spans.flat().some((s) => s.listed && s.low < s.high) && "Bars count listed names.",
+            ]
+              .filter(Boolean)
+              .join(" "),
           },
           heading({ title, copy }),
         ),

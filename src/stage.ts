@@ -77,8 +77,8 @@ export class Stage {
   private masthead(ground: Ground) {
     const { pen, labels, logo } = this,
       { ctx, frame } = pen;
-    const k = frame.wide ? 0.62 : 1,
-      y = frame.wide ? 44 : 60,
+    const k = frame.wide ? 0.62 : frame.k,
+      y = frame.wide ? 44 : 20 + 40 * k,
       size = 84 * k;
     pen.ground = ground;
     if (logo.naturalWidth) ctx.drawImage(logo, pen.left - 4, y, size, size);

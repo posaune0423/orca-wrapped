@@ -15,9 +15,9 @@ export function trajectories(
     ground: grounds.abyss,
     build(pen, n, unit) {
       const { frame, k, left, right, width, top, bottom, ground } = pen;
-      const words = pen.column(head(pen), frame.wide ? width * 0.42 : width);
+      const words = pen.column(head(pen), frame.wide ? width * 0.7 : width);
       const base = bottom - 54 * k - (otherNote ? 64 * k : 0),
-        roof = frame.wide ? top + 40 : top + words.height + 90 * k;
+        roof = top + words.height + 90 * k;
       const x1 = right - 336 * k,
         w = x1;
       const until = Math.max(...data.monthly.map((m) => m.findLastIndex((v) => v > 0))) + 1;
@@ -145,8 +145,9 @@ export function rows(
         w = right - gx;
       const end = bottom - (note ? 74 * k : 0);
       const row = Math.min((end - gy) / data.length, (frame.wide ? 260 : 210) * k + 20),
-        name = 50 * k,
-        bar = Math.min(row - name - 26 * k, 92 * k);
+        // A crowded list shrinks its names before its bars.
+        name = Math.min(50 * k, row * 0.56),
+        bar = Math.min(row - name * 1.52, 92 * k);
       const high = Math.max(...data.map((r) => r[1]), 1);
       const most = Math.max(1, high / unit);
       const thick = Math.max(1, Math.round(bar / Math.min(30, Math.sqrt((w * bar) / most))));
@@ -161,7 +162,7 @@ export function rows(
         for (let j = 0; j < c; j++)
           lights.push({
             x: gx + (Math.floor(j / thick) + 0.5) * step,
-            y: gy + i * row + name + 14 * k + ((j % thick) + 0.5) * (bar / thick),
+            y: gy + i * row + name * 1.28 + ((j % thick) + 0.5) * (bar / thick),
             r: Math.min(step, bar / thick) * 0.42,
             color: color(i),
             alpha: 1,
@@ -174,9 +175,9 @@ export function rows(
           data.forEach(([label, v], i) => {
             const a = stage(beat, 0.25 + (0.3 * i) / data.length),
               y = gy + i * row + name * 0.86;
-            pen.text(label, gx, y, { size: 44 * k, weight: 700, max: w * 0.74, alpha: a });
+            pen.text(label, gx, y, { size: name * 0.88, weight: 700, max: w * 0.74, alpha: a });
             pen.text(fmt(v), right, y, {
-              size: 44 * k,
+              size: name * 0.88,
               weight: 600,
               align: "right",
               color: ground.soft,
@@ -195,7 +196,9 @@ export type Pair = {
   to: string;
   colors: [string, string];
   month: number;
-  months: [number, number][];
+  // Undefined where the report cannot tell the count.
+  months: [number | undefined, number | undefined][];
+  note?: string;
 };
 // The first change of monthly leader, with both contenders shown for every month.
 export function crossing(data: Pair, head: Head): Plate {
@@ -208,9 +211,11 @@ export function crossing(data: Pair, head: Head): Plate {
       const gx = frame.wide ? left + width * 0.4 : left,
         w = right - gx,
         legend = 64 * k;
-      const base = bottom - 50 * k,
+      const flat = data.months.flat().map((v) => v ?? 0);
+      const base = bottom - (data.note ? 106 : 50) * k,
+        axis = base + 50 * k,
         roof = (frame.wide ? top : top + words.height + 70 * k) + legend + 50 * k;
-      const high = Math.max(...data.months.flat());
+      const high = Math.max(...flat);
       const cell = w / 12,
         bar = cell * 0.38;
       const tall = (v: number) => ((base - roof) * v) / high;
@@ -218,7 +223,6 @@ export function crossing(data: Pair, head: Head): Plate {
         wide = Math.max(1, Math.round(bar / spacing));
       const x = (m: number, side: number) => gx + m * cell + cell * 0.09 + side * (bar + cell * 0.06);
       const lights: Lights = [];
-      const flat = data.months.flat();
       allocate(flat, unit, n).forEach((c, i) => {
         const m = Math.floor(i / 2),
           rowsUp = Math.ceil(c / wide);
@@ -234,10 +238,19 @@ export function crossing(data: Pair, head: Head): Plate {
       const most = scaleFor(high).at(-1);
       return {
         lights: settle(lights, n),
-        words: (beat) => words.draw(left, frame.wide ? (top + bottom - words.height) / 2 : top, beat),
+        words(beat) {
+          words.draw(left, frame.wide ? (top + bottom - words.height) / 2 : top, beat);
+          for (const v of scaleFor(high))
+            pen.text(`${fmt(v)}${v === most ? " in a month" : ""}`, gx, base - tall(v) - 10 * k, {
+              ...small(pen),
+              size: 32 * k,
+              halo: true,
+              alpha: stage(beat, 0.25),
+            });
+        },
         draw(beat) {
           const a = stage(beat, 0.25);
-          for (const v of scaleFor(high)) {
+          for (const v of scaleFor(high))
             pen.path(
               [
                 [gx, base - tall(v)],
@@ -248,16 +261,20 @@ export function crossing(data: Pair, head: Head): Plate {
               a,
               [3, 11],
             );
-            pen.text(`${fmt(v)}${v === most ? " in a month" : ""}`, gx, base - tall(v) - 10 * k, {
-              ...small(pen),
-              size: 32 * k,
-              alpha: a,
-            });
-          }
           const mx = gx + data.month * cell;
           pen.rect(mx, roof - 30 * k, cell, base - roof + 30 * k, ground.line, 0.75 * stage(beat, 0.5));
           data.months.forEach((pair, m) => {
             pair.forEach((v, side) => {
+              if (v === undefined) {
+                pen.text("?", x(m, side) + bar / 2, base - 8 * k, {
+                  size: 34 * k,
+                  weight: 750,
+                  align: "center",
+                  color: data.colors[side],
+                  alpha: a,
+                });
+                return;
+              }
               pen.rect(
                 x(m, side),
                 base - tall(v),
@@ -269,7 +286,7 @@ export function crossing(data: Pair, head: Head): Plate {
             });
             const here = m === data.month;
             if (here || frame.wide || Math.abs(m - data.month) % 2 === 0)
-              pen.text(months[m], gx + (m + 0.5) * cell, bottom, {
+              pen.text(months[m], gx + (m + 0.5) * cell, axis, {
                 ...small(pen),
                 size: 34 * k,
                 align: "center",
@@ -278,6 +295,7 @@ export function crossing(data: Pair, head: Head): Plate {
                 alpha: a,
               });
           });
+          if (data.note) pen.text(data.note, gx, bottom + 6, { ...small(pen), max: w, alpha: a });
           let lx = gx;
           const ly = roof - legend - 6 * k;
           [data.from, data.to].forEach((name, i) => {

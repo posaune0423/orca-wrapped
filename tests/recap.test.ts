@@ -125,7 +125,6 @@ test("combine aliases across months and keep even a larger private aggregate out
     [30, 2],
   ]);
   expect(film.otherModels).toBe(155);
-  expect(film.monthlyOther?.slice(0, 2)).toEqual([65, 90]);
   expect(JSON.stringify(film)).not.toMatch(/private|2025110|anthropic|openai/);
 });
 

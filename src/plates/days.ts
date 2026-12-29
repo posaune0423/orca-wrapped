@@ -77,8 +77,9 @@ export function rolling(days: number[]): { values: number[]; peak: Peak } {
     sum += n - (days[i - windowDays] ?? 0);
     return sum;
   });
+  // Counts only grow until the first full window, so skipping the partial ones loses no peak.
   const value = Math.max(...values),
-    end = values.indexOf(value);
+    end = values.indexOf(value, Math.min(windowDays, days.length) - 1);
   return { values, peak: { start: Math.max(0, end - windowDays + 1), end, value } };
 }
 const monthStarts = (year: number) =>
@@ -222,8 +223,8 @@ export function calendar(
       const words = pen.column(head(pen), frame.wide ? width * 0.27 : width);
       const gx = frame.wide ? left + width * 0.31 : left;
       // Both calendar scenes reserve the same heading, so the grid never moves between them.
-      const reserve = frame.film ? 310 : 440;
-      const gy = frame.wide ? top + 10 : top + Math.max(words.height, reserve) + 100;
+      const reserve = (frame.film ? 310 : 440) * k;
+      const gy = frame.wide ? top + 10 : top + Math.max(words.height, reserve) + 100 * k;
       const label = 84 * k + (frame.wide ? 14 : 0),
         cell = (right - gx - label) / 31;
       const row = Math.min((bottom - 44 * k - gy) / 12, cell * 3.4);
