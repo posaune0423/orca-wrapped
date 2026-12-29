@@ -16,7 +16,13 @@ async function bundle(entry: string, target: "browser" | "node" | "bun") {
 }
 const icon = Buffer.from(await Bun.file("assets/orca.png").arrayBuffer()).toString("base64");
 const js = await bundle("src/player.ts", "browser");
-const css = await Bun.file("src/style.css").text();
+// Orca frames allow embedded fonts only. Nothing is fetched at run time.
+const face = Buffer.from(
+  await Bun.file(
+    "node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2",
+  ).arrayBuffer(),
+).toString("base64");
+const css = `@font-face{font-family:Archivo;src:url(data:font/woff2;base64,${face}) format("woff2");font-weight:100 900;font-stretch:62% 125%}${await Bun.file("src/style.css").text()}`;
 await Bun.write(
   `${dir}/index.html`,
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orca Wrapped</title><style>${css}</style></head><body><img alt="Orca" width="36" height="36" src="data:image/png;base64,${icon}"><main></main><script>${js.replace(/<\/script/gi, "<\\/script")}</script></body></html>`,
@@ -29,13 +35,14 @@ await Bun.write("dist/import.js", await bundle("scripts/import.ts", "bun"));
 await copyFile("node_modules/zod/LICENSE", `${dir}/ZOD-LICENSE`);
 await copyFile("node_modules/gifenc/LICENSE.md", `${dir}/GIFENC-LICENSE`);
 await copyFile("node_modules/mp4-muxer/LICENSE", `${dir}/MP4-MUXER-LICENSE`);
+await copyFile("node_modules/@fontsource-variable/archivo/LICENSE", `${dir}/ARCHIVO-LICENSE`);
 await copyFile("assets/ORCA-LICENSE", `${dir}/ORCA-LICENSE`);
 await copyFile("README.md", "dist/README.md");
 await mkdir("dist/docs", { recursive: true });
 for (const name of ["README.ja.md", "OPERATIONS.md", "DESIGN.md"])
   await copyFile(`docs/${name}`, `dist/docs/${name}`);
 for (const name of ["LICENSE", "CHANGELOG.md"]) await copyFile(name, `dist/${name}`);
-const screenshots = ["start", "streak", "months", "share", "poster", "mix"].map(
+const screenshots = ["total", "swell", "days", "models", "hours", "share", "poster"].map(
   (name) => `docs/demo/${name}.png`,
 );
 screenshots.push("docs/demo/recap.gif");

@@ -1,10 +1,33 @@
 # Designing a personal coding recap
 
-Each screen answers one question. The lead number comes from the selected local year. A short sentence supplies a comparison or explains what was counted. The ink background, seafoam highlights, monospaced figures and sampled wave lines carry across the player and share preview. The original Orca app icon identifies the host in the panel and recap.
+Each screen answers one question. The subject is a year of small requests to a machine, so the material is one light per prompt. Up to 3,600 lights are drawn. Larger years use a round number of prompts per light and say so.
+
+## One set of lights
+
+The lights that form the opening disc travel into every later scene. No scene invents marks: a light that has no value in a scene goes dark until it is needed again.
+
+| Scene | Form | What sets position and size |
+| --- | --- | --- |
+| Total | Disc | One light per prompt. Color follows the distance from the center and carries no data |
+| High tide | Contours | The crest is the count for the 14 days ending on each date, within the year. The peak is always a full 14 days. Lower contours repeat it at even steps. The peak is labeled with its count and dates |
+| Peak and streak | Calendar | A row per month and a column per day. Brightness runs from 1 to the peak. No record is a speck, never a dark tile |
+| Hours | Clock face | Bar length is proportional to the count in that local hour, with labeled rings |
+| Longest chat | Ruler | A mark per minute and a row per hour. Longer chats state a larger unit |
+| Models | Lines | Running totals, so each line ends at the year count printed beside it |
+| New leader | Paired columns | Counts in single months for the two models |
+| Requests, phrases, projects, Git | Rows, dots and discs | Equal marks. Disc area is proportional to the count |
+
+Every scale starts at zero. Axis labels say **so far** for running totals and **in a month** for single months. Model colors stay the same between scenes, passed checks for common color vision deficiencies, and always come with a name. Type is [Archivo](https://github.com/Omnibus-Type/Archivo), embedded from `@fontsource-variable/archivo` 5.3.1 under the SIL Open Font License 1.1. The notice ships as `wrapped/ARCHIVO-LICENSE`.
+
+The year is set as type on the artwork and is never a control. Navigation sits above and below the composition, so the player and the exports show the same clean frame. In short portrait windows the type shrinks before the charts do. The interface, exports and captions are in English. Japanese prompts are still recognized, and Japanese category names in older reports appear in English.
+
+## Motion
+
+A scene change lasts 1.5 seconds in the player and just under a second in the film. Lights move first, axes and data follow from left to right or from the first day to the last, and the peak or end labels arrive last. The calendar stays in place between the peak and the streak while the streak lights up. The rest of each scene holds still for reading. **Pause** holds the frame it was pressed on, and **Play** continues from there with the reading time that was left. With reduced motion, every scene appears complete and the share preview opens paused.
 
 ## Film and privacy
 
-The player and local encoders draw the same timeline. The contribution grid defaults to one tile per active day. Enabling daily counts reveals the calendar in two rows of 27 weeks, starting on Sunday. The race compares up to three recognized models and holds December for 1.5 seconds. Only complete IDs from a fixed table can supply a public name. The same aliases are grouped in annual and monthly counts. The report keeps ten raw IDs per list. If a full annual list misses aliases from smaller months, the combined monthly list can replace it when it covers every annual group and fits the prompt total. The two lists never add together. Inconsistent monthly counts fall back to annual bars. A separate total combines unknown IDs and remaining models outside the three named rows. It can exceed every named count and never ranks as a model. Missing attribution and records outside both lists cannot be recovered. Up to four recognized request categories appear. The last 2.5 seconds return to the aggregate card. The caption and PNG stay aggregate-only.
+The player and local encoders draw the same plates. The film starts and ends on the anonymous card, and its first and last frames match, so the loop has no cut. Without opt-ins, active days are dots in no order. Enabling daily activity adds the dated wave and calendar. The model scene compares up to three recognized models. Only complete IDs from a fixed table can supply a public name. The same aliases are grouped in annual and monthly counts. The report keeps ten raw IDs per list. If a full annual list misses aliases from smaller months, the combined monthly list can replace it when it covers every annual group and fits the prompt total. The two lists never add together. A monthly list also keeps ten IDs, so a missing ID is not a zero. Its count has limits: the last listed row, the prompts of that month without a listed model, and the ID's own count for the year. A count is used only when those limits leave one value. A leader is named only when no unlisted model could have passed it. Unknown or inconsistent monthly counts fall back to annual bars. A separate total combines unknown IDs and remaining models outside the three named rows. It can exceed every named count and never ranks as a model. Missing attribution and records outside both lists cannot be recovered. Up to four recognized request categories appear. Hours, projects and phrases are never exported. The caption and PNG stay aggregate-only.
 
 The 4:5 MP4 fits [X’s web video limits](https://help.x.com/en/using-x/x-videos). The GIF loops indefinitely and is capped at 5,000,000 bytes for [mobile sharing on X](https://help.x.com/en/using-x/posting-gifs-and-pictures). The desktop frame offers a save dialog and external links on user activation. Encoding finishes before the save click. Web Share file support depends on the host. No upload API is used.
 

@@ -1,364 +1,601 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 
 import { sample } from "../src/demo";
-import { Collection } from "../src/stats";
+import { Collection, type Report } from "../src/stats";
+
+type Word = { text: string; box: [number, number, number, number]; size: number };
+type Drawn = HTMLCanvasElement & { words?: Word[]; lit?: number; lost?: number };
 
 mkdirSync("evidence", { recursive: true });
 const { contributes } = await Bun.file("dist/wrapped/orca-plugin.json").json();
 const panel = pathToFileURL(`dist/wrapped/${contributes.panels[0].entry}`).href;
 const editorUrl = pathToFileURL(`dist/wrapped/${contributes.customEditors[0].entry}`).href;
-const browser = await chromium.launch({ headless: true, args: ["--renderer-process-limit=2"] });
-try {
-  for (const width of [390, 1440]) {
-    const page = await browser.newPage({
-      viewport: { width, height: width === 390 ? 844 : 900 },
-      reducedMotion: "reduce",
-      offline: true,
-      hasTouch: true,
+const widths = [390, 1440];
+const heightOf = (width: number) => (width < 1000 ? 844 : 900);
+// Around the change between portrait and landscape art, and the sizes of small phones and panels.
+const sizes = [
+  [320, 568],
+  [390, 667],
+  [480, 600],
+  [560, 750],
+  [600, 750],
+  [600, 800],
+  [640, 750],
+  [700, 800],
+  [768, 780],
+  [768, 1024],
+  [820, 1180],
+  [1024, 600],
+  [1024, 768],
+];
+// These scenes are made of lights. The demo year has 2,479 of them.
+const made = ["total", "swell", "hours", "models", "shift", "mix", "projects"];
+const chapters = [
+  "total",
+  "swell",
+  "days",
+  "streak",
+  "hours",
+  "span",
+  "models",
+  "shift",
+  "mix",
+  "phrase",
+  "projects",
+  "git",
+  "share",
+];
+const browser = await chromium.launch({ headless: true });
+
+async function open(width: number, reducedMotion: "reduce" | "no-preference" = "reduce") {
+  // A Japanese device must still get the English product.
+  const page = await browser.newPage({
+    viewport: { width, height: heightOf(width) },
+    reducedMotion,
+    offline: true,
+    hasTouch: true,
+    locale: "ja-JP",
+  });
+  page.setDefaultTimeout(5000);
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  page.on("request", (request) => {
+    if (!request.url().startsWith("file:")) problems.push(`Outbound request ${request.url()}`);
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem("language", "ja");
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copy = text;
+        },
+      },
     });
-    const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    page.on("console", (m) => {
-      if (m.type() === "error") errors.push(m.text());
+    window.open = (url) => {
+      document.body.dataset.url = String(url);
+      return null;
+    };
+    // Keep the type of the current frame, so its bounds and wording can be read back.
+    const proto = CanvasRenderingContext2D.prototype,
+      { fillText, fillRect, arc } = proto;
+    proto.fillRect = function (x, y, w, h) {
+      if (!x && !y && w * this.getTransform().a >= this.canvas.width - 1)
+        Object.assign(this.canvas, { words: [], lit: 0, lost: 0 });
+      fillRect.call(this, x, y, w, h);
+    };
+    proto.arc = function (x, y, r, start, end) {
+      const canvas = this.canvas as Drawn,
+        { a } = this.getTransform();
+      if (!Number.isFinite(x + y + r)) canvas.lost = (canvas.lost ?? 0) + 1;
+      else if (this.globalAlpha > 0.05 && r * a > 0.2) canvas.lit = (canvas.lit ?? 0) + 1;
+      arc.call(this, x, y, r, start, end);
+    };
+    proto.fillText = function (text, x, y) {
+      const m = this.measureText(text),
+        { a, d, e, f } = this.getTransform();
+      if (this.globalAlpha > 0.05)
+        (this.canvas as Drawn).words?.push({
+          text,
+          box: [
+            (x - m.actualBoundingBoxLeft) * a + e,
+            (y - m.actualBoundingBoxAscent) * d + f,
+            (x + m.actualBoundingBoxRight) * a + e,
+            (y + m.actualBoundingBoxDescent) * d + f,
+          ],
+          size: Number.parseFloat(this.font.match(/([\d.]+)px/)?.[1] ?? "0") * a,
+        });
+      fillText.call(this, text, x, y);
+    };
+  });
+  await page.goto(panel);
+  await page.locator(".home").waitFor();
+  return { page, problems };
+}
+const sceneOf = (page: Page) => page.getAttribute("main", "data-scene");
+const wordsOf = (page: Page, selector = "#art canvas") =>
+  page.locator(selector).evaluate((c) => ((c as Drawn).words ?? []).map((w) => w.text).join("\n"));
+const pixels = (page: Page, selector = "#art canvas") =>
+  page.locator(selector).evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+
+// Every label must fit inside the artwork, stay clear of the others and remain readable.
+async function checkArt(
+  page: Page,
+  name: string,
+  { selector = "#art canvas", cut = false, lights = 0 } = {},
+) {
+  const faults = await page.locator(selector).evaluate(
+    (element, { cut, lights }) => {
+      const canvas = element as Drawn,
+        words = canvas.words ?? [],
+        ratio = canvas.width / canvas.clientWidth,
+        found: string[] = [];
+      if (words.length < 3) found.push("no type");
+      if (canvas.lost) found.push(`${canvas.lost} lights without a place`);
+      if ((canvas.lit ?? 0) < lights) found.push(`only ${canvas.lit} lights`);
+      for (const [i, { text, box, size }] of words.entries()) {
+        if (box[0] < -1 || box[1] < -1 || box[2] > canvas.width + 1 || box[3] > canvas.height + 1)
+          found.push(`clipped: ${text}`);
+        if (!cut && text.endsWith("…")) found.push(`cut: ${text}`);
+        if (canvas.closest("#art") && size / ratio < 7.5) found.push(`small: ${text} ${size / ratio}`);
+        for (const other of words.slice(i + 1)) {
+          const w = Math.min(box[2], other.box[2]) - Math.max(box[0], other.box[0]),
+            h = Math.min(box[3], other.box[3]) - Math.max(box[1], other.box[1]);
+          if (w > 1 && h > 1) found.push(`overlap: ${text} / ${other.text}`);
+        }
+      }
+      if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(words.map((w) => w.text).join("")))
+        found.push("Japanese label");
+      return found;
+    },
+    { cut, lights },
+  );
+  assert.deepEqual(faults, [], `${name}: ${faults.join("; ")}`);
+}
+// Controls sit outside the artwork, on screen and in one row each.
+async function checkChrome(page: Page, name: string) {
+  const faults = await page.evaluate(() => {
+    const found: string[] = [];
+    if (document.documentElement.scrollWidth > innerWidth) found.push("horizontal overflow");
+    if (document.querySelector("select")) found.push("select");
+    if (document.getAnimations().length) found.push("animation");
+    if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(document.querySelector("main")?.textContent ?? ""))
+      found.push("Japanese text");
+    const art = document.querySelector("#art")?.getBoundingClientRect();
+    for (const item of document.querySelectorAll<HTMLElement>("button,input,textarea,a,label")) {
+      const box = item.getBoundingClientRect();
+      if (!box.width) continue;
+      if (box.left < 0 || box.right > innerWidth + 1) found.push(`off screen: ${item.id}`);
+      if (art?.height && box.bottom > art.top + 1 && box.top < art.bottom - 1)
+        found.push(`over artwork: ${item.id}`);
+      if (item.matches("button") && item.scrollWidth > item.clientWidth + 1)
+        found.push(`cut label: ${item.id}`);
+    }
+    return found;
+  });
+  assert.deepEqual(faults, [], `${name}: ${faults.join("; ")}`);
+}
+async function openFile(page: Page, data: unknown) {
+  if (await page.locator("#home").isVisible()) await page.click("#home");
+  const picker = page.waitForEvent("filechooser");
+  await page.click("#pick");
+  await (await picker).setFiles({
+    name: "local.wrapped",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(data)),
+  });
+}
+async function walk(page: Page, name: string, demo = false) {
+  const seen: string[] = [];
+  for (;;) {
+    const key = (await sceneOf(page)) ?? "";
+    seen.push(key);
+    await checkChrome(page, `${name} ${key}`);
+    if (key === "share") return seen;
+    await checkArt(page, `${name} ${key}`, {
+      cut: name === "crowded",
+      lights: demo && made.includes(key) ? 2000 : 0,
     });
-    page.setDefaultTimeout(3000);
-    const outbound: string[] = [];
-    page.on("request", (request) => {
-      if (!request.url().startsWith("file:")) outbound.push(request.url());
+    await page.click("#next");
+  }
+}
+
+async function story(width: number) {
+  const { page, problems } = await open(width);
+  const shot = (name: string) => page.screenshot({ path: `evidence/${name}-${width}.png` });
+  assert.equal(await page.getAttribute("html", "lang"), "en");
+  await page.locator(".brand img").evaluate((img) => (img as HTMLImageElement).decode());
+  await checkChrome(page, "home");
+  await shot("home");
+
+  // With several years, the choice comes before playback and stays reachable.
+  await page.click("#demo");
+  assert.deepEqual(await page.locator("[data-year] b").allInnerTexts(), ["2026", "2025"]);
+  await checkChrome(page, "years");
+  await shot("years");
+  await page.click("[data-year='1']");
+  assert.match(await wordsOf(page), /^2025$/m);
+  await page.click("#back");
+  await page.click("[data-year='0']");
+  assert.match(await wordsOf(page), /^2,479$/m);
+  assert.match(await wordsOf(page), /^One light per prompt$/m);
+  await page.click("#home");
+  await page.locator("[data-year='0']").waitFor();
+  await page.click("[data-year='0']");
+
+  for (const [i, key] of chapters.entries()) {
+    assert.equal(await sceneOf(page), key);
+    await checkChrome(page, key);
+    await shot(key);
+    if (key === "share") break;
+    await checkArt(page, key, { lights: made.includes(key) ? 2000 : 0 });
+    const spoken = await page.locator(".spoken").innerText();
+    assert(spoken.length > 20 && (await page.getAttribute("#art canvas", "aria-label")));
+    if (key === "days") {
+      const still = await pixels(page);
+      await page.fill("#day", "19");
+      assert.match(await page.locator("output").innerText(), /^Jan 20: /);
+      assert.notEqual(await pixels(page), still);
+      const before = await page.locator("output").innerText();
+      const box = await page.locator("#art canvas").boundingBox();
+      assert(box);
+      await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.7);
+      assert.notEqual(await page.locator("output").innerText(), before);
+    }
+    await page.click("#next");
+    if (i === 0) {
+      await page.keyboard.press("ArrowLeft");
+      assert.equal(await sceneOf(page), "total");
+      await page.locator("#play").click();
+      await page.getByRole("button", { name: "Pause", exact: true }).click();
+      await page.evaluate(() => {
+        const swipe = (type: string, x: number) => {
+          const t = new Touch({ identifier: 1, target: document.body, clientX: x });
+          document
+            .querySelector("#art canvas")
+            ?.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: [t], changedTouches: [t] }));
+        };
+        swipe("touchstart", 300);
+        swipe("touchend", 40);
+      });
+    }
+  }
+
+  // Create is within reach without scrolling, and Replay does not compete with it.
+  assert(!(await page.getAttribute("#next", "class"))?.includes("primary"));
+  const create = await page.locator("#create").boundingBox();
+  assert(create && create.y + create.height < heightOf(width), "Create is below the first screen");
+  assert.equal(await page.locator(".extras :checked").count(), 0);
+  assert.equal(await page.getAttribute("body", "data-url"), null);
+  await checkArt(page, "card", { selector: "#share canvas", lights: 2000 });
+  await page.click("#png");
+  await page.locator("#download").waitFor();
+  const download = page.waitForEvent("download");
+  await page.click("#download");
+  const path = `evidence/poster-${width}.png`;
+  await (await download).saveAs(path);
+  const png = readFileSync(path);
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1350]);
+  assert.equal((await pixels(page, "#share canvas")).split(",")[1], png.toString("base64"));
+  await page.click("#copy");
+  const copy = (await page.getAttribute("body", "data-copy")) ?? "";
+  assert.match(copy, /^\[Demo\] Orca Wrapped 2026\n2,479 prompts · 246 active days · 14-day streak\n/);
+  await page.click("#compose");
+  const url = new URL((await page.getAttribute("body", "data-url")) ?? "");
+  assert.equal(url.hostname, "x.com");
+  assert.deepEqual([...url.searchParams], [["text", copy]]);
+  await page.click("#next");
+  assert.equal(await sceneOf(page), "total");
+
+  assert.deepEqual(problems, []);
+  await page.close();
+  console.log(width, "story passed");
+}
+
+async function resized(list: number[][]) {
+  const { page, problems } = await open(390);
+  await page.click("#demo");
+  await page.click("[data-year='0']");
+  for (const [width, height] of list) {
+    await page.setViewportSize({ width, height });
+    if ((await sceneOf(page)) === "share") await page.click("#next");
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>("#art canvas");
+      return (
+        canvas &&
+        Math.abs(canvas.width - canvas.clientWidth * devicePixelRatio) <= 1 &&
+        Math.abs(canvas.height - canvas.clientHeight * devicePixelRatio) <= 1
+      );
     });
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, "clipboard", {
-        value: {
-          writeText: async (text: string) => {
-            document.body.dataset.copy = text;
+    assert.deepEqual(await walk(page, `demo at ${width}x${height}`, true), chapters);
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
+}
+
+// Pause holds the frame it was pressed on, and Play continues from that frame.
+async function pause() {
+  const { page, problems } = await open(390, "no-preference");
+  const lit = () => page.locator("#art canvas").evaluate((c) => (c as Drawn).lit ?? 0);
+  const press = () => page.locator("#play").dispatchEvent("click");
+  const hold = async (name: string) => {
+    // Read the frame in the same task as the click, before any other frame can be drawn.
+    const [before, after] = await page.evaluate(() => {
+      const canvas = document.querySelector("#art canvas") as HTMLCanvasElement,
+        frame = canvas.toDataURL();
+      document.querySelector<HTMLElement>("#play")?.click();
+      return [frame, canvas.toDataURL()];
+    });
+    assert.equal(await page.innerText("#play"), "Play");
+    assert(before === after, `${name}: Pause changed the frame`);
+    await page.waitForTimeout(400);
+    assert((await pixels(page)) === before, `${name}: the frame moved while paused`);
+    return before;
+  };
+  await page.click("#demo");
+  await page.click("[data-year='0']");
+  await page.waitForTimeout(1700);
+  const settled = await pixels(page);
+  await press();
+  await page.waitForTimeout(300);
+  assert((await pixels(page)) === settled, "Play restarted a finished scene");
+  assert((await hold("finished scene")) === settled);
+
+  // Stop halfway through a reveal, resume, and end on the same picture as an uninterrupted one.
+  await page.click("#next");
+  await press();
+  await page.waitForTimeout(500);
+  const half = await hold("reveal");
+  assert((await lit()) > 2000);
+  await press();
+  await page.waitForTimeout(100);
+  const next = await pixels(page);
+  assert(next !== half, "Play did not continue the reveal");
+  await page.waitForTimeout(1500);
+  await hold("resumed scene");
+  const whole = await wordsOf(page);
+  assert.match(whole, /^318 prompts$/m);
+  assert.equal(await sceneOf(page), "swell");
+
+  // An inspected day survives Pause, and reading time carries over instead of starting again.
+  await page.click("#next");
+  await page.fill("#day", "19");
+  await press();
+  await page.waitForTimeout(4000);
+  await hold("inspected day");
+  assert.match(await page.locator("output").innerText(), /^Jan 20: /);
+  await press();
+  const start = Date.now();
+  await page.locator('main[data-scene="streak"]').waitFor();
+  assert(Date.now() - start < 3500, "Play started the reading time again");
+  assert.deepEqual(problems, []);
+  await page.close();
+  console.log("Pause passed");
+}
+
+function session() {
+  const c = new Collection();
+  c.add({ date: new Date(2024, 1, 29), session: "one" });
+  return c.report("history");
+}
+function large() {
+  const report = session(),
+    y = report.years[0];
+  y.total = y.days[59] = 654321;
+  y.hours = y.hours.map((n) => (n ? 654321 : 0));
+  return report;
+}
+// Long names, big counts, older Japanese labels and no monthly model data in a single year.
+function crowded() {
+  const report = sample(),
+    y = report.years[0],
+    by = 37;
+  report.years = [y];
+  report.truncated = true;
+  y.total *= by;
+  y.days = y.days.map((n) => n * by);
+  y.hours = y.hours.map((n) => n * by);
+  y.models = [
+    ["claude-opus-5-6", 43068],
+    ["vendor/some-long-private-model-name-2026-preview", 34114],
+    ["GPT-5.1-Codex-Max", 14541],
+  ];
+  y.months = y.months.map(() => []);
+  y.categories = y.categories.map(([name, n], i) => [i ? name : "実装", n * by]);
+  y.repos = Array.from({ length: 9 }, (_, i) => [`a-very-long-repository-name-${i}`, 4000 - i * 430]);
+  y.phrases = [
+    ["〜してください", 900],
+    ["〜できる？", 20],
+  ];
+  y.longest = 4900;
+  y.commits = 12345;
+  y.prs = 0;
+  return report;
+}
+function everyDay() {
+  const report = sample(),
+    y = report.years[0];
+  report.years = [y];
+  y.days = y.days.map(() => 8);
+  y.total = 8 * 365;
+  y.hours = y.hours.map((_, i) => (i < 16 ? 122 : 121));
+  y.commits = null;
+  y.prs = 3;
+  y.longest = 2;
+  return report;
+}
+async function sampleFilm(page: Page, name: string) {
+  for (const id of ["calendar", "insights", "git"])
+    if (await page.locator(`#${id}`).isVisible()) await page.check(`#${id}`);
+  const first = await seek(page, 0);
+  for (const seconds of [1.5, 2.7, 4, 5.8, 7.6, 9.3]) {
+    await seek(page, seconds);
+    await checkArt(page, `${name} film at ${seconds} s`, {
+      selector: "#share canvas",
+      cut: name === "crowded",
+    });
+  }
+  // The last frame equals the first, so the loop has no cut.
+  assert.equal(await seek(page, 12), first);
+}
+async function seek(page: Page, seconds: number) {
+  await page.fill("#seek", String(seconds));
+  return pixels(page, "#share canvas");
+}
+
+async function states(width: number) {
+  const { page, problems } = await open(width);
+  const reports: [string, Report, RegExp][] = [
+    ["session", session(), /^1 session start ·/m],
+    ["large", large(), /^654,321 session starts ·/m],
+    ["crowded", crowded(), /Partial 2026\n91,723 prompts .*\nRetrieval limit reached/],
+    ["every day", everyDay(), /365 active days · 365-day streak/],
+  ];
+  for (const [name, report, caption] of reports) {
+    await openFile(page, report);
+    // A single year needs no choice.
+    await page.locator(".playing").waitFor();
+    assert.equal(await page.innerText("#home"), "Home");
+    await walk(page, name);
+    assert.match(await page.inputValue("textarea"), caption);
+    await sampleFilm(page, name);
+  }
+  assert(!/Partial/.test(await wordsOf(page, "#share canvas")));
+
+  const secret = sample(),
+    y = secret.years[0];
+  secret.years = [y];
+  const cards: string[] = [];
+  for (const value of ["PRIVATE_NAME<img src=x>", "SECRET_VALUE"]) {
+    y.repos = y.models = y.phrases = [[value, 1]];
+    y.categories = [[value, 1]];
+    y.months = y.months.map(() => [[value, 1]]);
+    secret.zone = value;
+    await openFile(page, secret);
+    await page.click("#jump");
+    assert(!/PRIVATE|SECRET/.test(await page.inputValue("textarea")));
+    for (const id of ["calendar", "insights", "git"]) await page.check(`#${id}`);
+    let frames = "";
+    for (let seconds = 0; seconds <= 12; seconds += 0.5) frames += await seek(page, seconds);
+    cards.push(frames);
+  }
+  assert(cards[0] === cards[1], "A private value changed the film");
+
+  await page.click("#home");
+  const invalid = page.waitForEvent("filechooser");
+  await page.click("#pick");
+  await (await invalid).setFiles({
+    name: "bad.wrapped",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  await page.getByText(/4 MB/).waitFor();
+  await desktop(page, width);
+  assert.deepEqual(problems, []);
+  await page.close();
+  console.log(width, "states passed");
+}
+
+async function desktop(page: Page, width: number) {
+  const history = session();
+  history.truncated = true;
+  const editor = sample();
+  await page.addInitScript(
+    ({ data, editor, editorUrl }) => {
+      // Orca classifies every URL declared as a custom editor as an editor, even in a panel.
+      Object.assign(window, {
+        orca: {
+          document:
+            location.href === editorUrl
+              ? { get: async () => ({ content: { text: JSON.stringify(editor) } }) }
+              : undefined,
+          plugin: {
+            request: async (name: string) => {
+              if (name !== "wrapped.history") throw Error();
+              return data;
+            },
+          },
+          files: {
+            saveAs: async (file: { data: ArrayBuffer; mimeType: string; suggestedName: string }) => {
+              if (
+                !navigator.userActivation.isActive ||
+                file.mimeType !== "image/png" ||
+                file.suggestedName !== "orca-wrapped-2024.png"
+              )
+                throw Error();
+              const url = await new Promise<string>((resolve) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result));
+                reader.readAsDataURL(new Blob([file.data], { type: file.mimeType }));
+              });
+              const canvas = document.querySelector<HTMLCanvasElement>("#share canvas");
+              document.body.dataset.saved = String(url === canvas?.toDataURL());
+              return { status: "saved" };
+            },
+          },
+          shell: {
+            openExternal: async (url: string) => {
+              if (!document.body.dataset.attempt) {
+                document.body.dataset.attempt = "1";
+                return { opened: false };
+              }
+              document.body.dataset.intent = url;
+              return { opened: true };
+            },
           },
         },
       });
-      window.open = (url) => {
-        document.body.dataset.url = String(url);
-        return null;
-      };
-    });
-    await page.addInitScript(() => {
-      const draw = CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText = function (value, x, y) {
-        const m = this.measureText(value);
-        this.canvas.dataset.labels = `${this.canvas.dataset.labels ?? ""}${value}\n`;
-        if (/^\d[\d,]*$/.test(value))
-          this.canvas.dataset.numberEnd = String(y + m.actualBoundingBoxDescent);
-        if (
-          [
-            "session starts",
-            "session start",
-            "prompts",
-            "prompt",
-            "セッション開始",
-            "プロンプト",
-          ].includes(value)
-        )
-          this.canvas.dataset.gap = String(
-            y - m.actualBoundingBoxAscent - Number(this.canvas.dataset.numberEnd),
-          );
-        draw.call(this, value, x, y);
-      };
-    });
-    await page.goto(panel);
-    assert.equal(await page.locator("html").getAttribute("lang"), "en");
-    assert(await page.getByText("Try demo").isVisible());
-    await page.locator(".brand img").evaluate((img) => (img as HTMLImageElement).decode());
-    async function checkChoices() {
-      for (const zoom of [1, 1.25, 1.5, 2]) {
-        const boxes = await page.evaluate((scale) => {
-          document.documentElement.style.zoom = String(scale);
-          return Array.from(document.querySelectorAll("select"), (field) => {
-            const icon = field.parentElement?.querySelector("svg");
-            if (!icon) throw Error("Missing indicator");
-            const box = field.getBoundingClientRect(),
-              mark = icon.getBoundingClientRect();
-            const ctx = document.createElement("canvas").getContext("2d");
-            if (!ctx) throw Error();
-            const css = getComputedStyle(field);
-            ctx.font = css.font;
-            const label = ctx.measureText(field.selectedOptions[0].text).width;
-            const textEnd = box.left + (parseFloat(css.paddingLeft) + label + 1) * scale;
-            return [
-              field.id,
-              Math.abs(box.top + box.height / 2 - mark.top - mark.height / 2),
-              box.right - mark.right,
-              mark.left - textEnd,
-              field.matches(":enabled") &&
-                document.elementFromPoint(mark.left + mark.width / 2, mark.top + mark.height / 2) ===
-                  field,
-            ] as const;
-          });
-        }, zoom);
-        assert(boxes.length);
-        for (const [id, offset, inset, gap, clickable] of boxes)
-          assert(
-            offset < 1 && inset >= 5 * zoom && gap >= 2 * zoom && clickable,
-            JSON.stringify({ width, zoom, id, offset, inset, gap, clickable }),
-          );
-      }
-      await page.evaluate(() => (document.documentElement.style.zoom = ""));
-    }
-    await checkChoices();
-    await page.selectOption("#language", "ja");
-    assert(await page.getByText("デモ", { exact: true }).isVisible());
-    await checkChoices();
-    await page.selectOption("#language", "en");
-    await page.screenshot({ path: `evidence/home-${width}.png` });
-    await page.locator("#demo").click();
-    await page.locator(".story").waitFor();
-    await checkChoices();
-    await page.selectOption("#language", "ja");
-    await checkChoices();
-    await page.selectOption("#language", "en");
-    for (const size of [320, 375, 390, 480, 768, 1440]) {
-      if (width !== 390) break;
-      await page.setViewportSize({ width: size, height: 844 });
-      for (const locale of ["ja", "en"]) {
-        await page.selectOption("#language", locale);
-        assert(
-          await page.evaluate(() => {
-            const play = document.querySelector("#play")?.getBoundingClientRect();
-            const home = document.querySelector("#home")?.getBoundingClientRect();
-            return home && play && Math.abs(home.top + home.height / 2 - play.top - play.height / 2) < 1;
-          }),
-          `Header wrapped at ${size} in ${locale}`,
-        );
-        if (size === 320) await checkChoices();
-      }
-    }
-    if (width === 390) await page.setViewportSize({ width, height: 844 });
-    await page.locator("#language").blur();
-    await page.mouse.move(1, 1);
-    await page.screenshot({ path: `evidence/story-${width}.png` });
-    await page.keyboard.press("ArrowRight");
-    assert(await page.getByText("LONGEST STREAK").isVisible());
-    await page.keyboard.press("ArrowLeft");
-    await page.selectOption("#year", "1");
-    assert.equal(await page.locator("#year option:checked").textContent(), "2025");
-    await page.selectOption("#year", "0");
-    await page.locator("#play").click();
-    await page.getByRole("button", { name: "Pause" }).click();
-    assert(await page.getByText("PROMPTS", { exact: true }).isVisible());
-    await page.evaluate(() => {
-      const swipe = (type: string, x: number) => {
-        const t = new Touch({ identifier: 1, target: document.body, clientX: x });
-        document
-          .querySelector("section")
-          ?.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: [t], changedTouches: [t] }));
-      };
-      swipe("touchstart", 300);
-      swipe("touchend", 40);
-    });
-    assert.equal(await page.locator("[data-day]").count(), 365);
-    await page.locator("[data-day='19']").click();
-    assert.match(await page.locator("output").innerText(), /Jan 20/);
-    for (const [index, label] of [
-      "LONGEST STREAK",
-      "PEAK HOUR",
-      "LONGEST SESSION SPAN",
-      "TOP MODELS",
-      "CHANGE AT THE TOP",
-      "ACTIVITY MIX",
-      "SIGNATURE PHRASE",
-      "PROJECTS",
-      "YOUR CONTRIBUTIONS",
-      "SHARE",
-    ].entries()) {
-      if (index) await page.locator("#next").click();
-      assert.equal(await page.locator("small").textContent(), label);
-      assert(await page.evaluate(() => document.getAnimations().length === 0));
-      await page.mouse.move(1, 1);
-      await page.screenshot({ path: `evidence/${index + 2}-${width}.png`, fullPage: true });
-      const overflow = await page.evaluate(() =>
-        Array.from(document.querySelectorAll("h1,header,.story,footer,.calendar,.months,.ranking"))
-          .filter((el) => el.scrollWidth > el.clientWidth + 1)
-          .map((el) => el.tagName),
-      );
-      assert.deepEqual(overflow, [], `${label} overflow ${overflow}`);
-    }
-    assert.equal(await page.locator("body").getAttribute("data-url"), null);
-    assert(Number(await page.locator("canvas").getAttribute("data-gap")) >= 20);
-    await page.locator("#png").click();
-    const download = page.waitForEvent("download");
-    await page.locator("#download").click();
-    const path = `evidence/poster-${width}.png`;
-    await (await download).saveAs(path);
-    const png = readFileSync(path);
-    assert.equal(png.readUInt32BE(16), 1080);
-    assert.equal(png.readUInt32BE(20), 1350);
-    assert.equal(
-      await page.locator("canvas").evaluate((c) => (c as HTMLCanvasElement).toDataURL().split(",")[1]),
-      png.toString("base64"),
-    );
-    await page.locator("#copy").click();
-    const copy = await page.locator("body").getAttribute("data-copy");
-    assert.match(
-      copy ?? "",
-      /\[Demo\] Orca Wrapped 2026\n2,891 prompts · 241 active days · 9-day streak/,
-    );
-    await page.locator("#compose").click();
-    const url = new URL((await page.locator("body").getAttribute("data-url")) ?? "");
-    assert.equal(url.hostname, "x.com");
-    assert.equal(url.searchParams.get("text"), copy);
-    await page.locator("#next").click();
-    assert(await page.getByText("PROMPTS", { exact: true }).isVisible());
-    async function openFile(data: unknown) {
-      await page.locator("#home").click();
-      const picker = page.waitForEvent("filechooser");
-      await page.locator("#pick").click();
-      await (await picker).setFiles({
-        name: "local.wrapped",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(data)),
-      });
-      await page.locator(".story").waitFor();
-    }
-    const privateReport = sample();
-    const y = privateReport.years[0];
-    y.repos = [["PRIVATE_NAME<img src=x>", 1]];
-    y.models = [["SECRET_MODEL", 1]];
-    privateReport.zone = "PRIVATE_ZONE";
-    await openFile(privateReport);
-    for (let step = 0; step < 10; step++) await page.locator("#next").click();
-    const privateCanvas = await page
-      .locator("canvas")
-      .evaluate((c) => (c as HTMLCanvasElement).toDataURL());
-    assert(!/PRIVATE|SECRET|tide-pool/.test(await page.locator("textarea").inputValue()));
-    y.repos = [["OTHER_REPO", 1]];
-    y.models = [["OTHER_MODEL", 1]];
-    await openFile(privateReport);
-    for (let step = 0; step < 10; step++) await page.locator("#next").click();
-    assert.equal(
-      privateCanvas ===
-        (await page.locator("canvas").evaluate((c) => (c as HTMLCanvasElement).toDataURL())),
-      true,
-    );
-    const c = new Collection();
-    c.add({ date: new Date(2026, 0, 1), session: "one" });
-    const sparse = c.report("history");
-    await openFile(sparse);
-    assert(await page.getByText("SESSION STARTS", { exact: true }).isVisible());
-    for (const size of [54321, 654321]) {
-      const large = structuredClone(sparse);
-      const yr = large.years[0];
-      yr.total = yr.days[0] = yr.hours[0] = size;
-      await openFile(large);
-      assert(await page.locator("h1").evaluate((el) => el.clientWidth >= el.scrollWidth));
-      for (let i = 0; i < 3; i++) await page.locator("#next").click();
-      assert(Number(await page.locator("canvas").getAttribute("data-gap")) >= 20);
-      assert((await page.locator("textarea").inputValue()).includes("session starts"));
-    }
-    await page.locator("#home").click();
-    const invalid = page.waitForEvent("filechooser");
-    await page.locator("#pick").click();
-    await (await invalid).setFiles({
-      name: "bad.wrapped",
-      mimeType: "application/json",
-      buffer: Buffer.from("{}"),
-    });
-    await page.getByText(/4 MB/).waitFor();
-    sparse.truncated = true;
-    await page.addInitScript(
-      ({ data, editor, editorUrl }) => {
-        // Orca classifies every URL declared as a custom editor as an editor, even in a panel.
-        Object.assign(window, {
-          orca: {
-            document:
-              location.href === editorUrl
-                ? { get: async () => ({ content: { text: JSON.stringify(editor) } }) }
-                : undefined,
-            plugin: {
-              request: async (name: string) => {
-                if (name !== "wrapped.history") throw Error();
-                return data;
-              },
-            },
-            files: {
-              saveAs: async ({
-                data,
-                mimeType,
-                suggestedName,
-              }: {
-                data: ArrayBuffer;
-                mimeType: string;
-                suggestedName: string;
-              }) => {
-                if (
-                  !navigator.userActivation.isActive ||
-                  mimeType !== "image/png" ||
-                  suggestedName !== "orca-wrapped-2026.png"
-                )
-                  throw Error();
-                const file = await new Promise<string>((resolve) => {
-                  const reader = new FileReader();
-                  reader.onload = () => resolve(String(reader.result));
-                  reader.readAsDataURL(new Blob([data], { type: mimeType }));
-                });
-                document.body.dataset.saved = String(
-                  file === document.querySelector("canvas")?.toDataURL(),
-                );
-                return { status: "saved" };
-              },
-            },
-            shell: {
-              openExternal: async (url: string) => {
-                if (!document.body.dataset.attempt) {
-                  document.body.dataset.attempt = "1";
-                  return { opened: false };
-                }
-                document.body.dataset.intent = url;
-                return { opened: true };
-              },
-            },
-          },
-        });
-      },
-      { data: sparse, editor: privateReport, editorUrl },
-    );
-    await page.reload();
-    await page.getByText("SESSION STARTS", { exact: true }).waitFor();
-    for (let i = 0; i < 3; i++) await page.locator("#next").click();
-    assert.equal(await page.locator("body").getAttribute("data-intent"), null);
-    assert.equal(await page.locator("body").getAttribute("data-saved"), null);
-    await page.screenshot({ path: `evidence/capped-${width}.png`, fullPage: true });
-    const labels = await page.locator("canvas").getAttribute("data-labels");
-    assert.match(labels ?? "", /Partial 2026/);
-    assert.match(labels ?? "", /Retrieval limit reached/);
-    await page.locator("#png").click();
-    await page.locator("#download").click();
-    await page.locator('body[data-saved="true"]').waitFor();
-    await page.locator("#compose").click();
-    await page.getByText(/Could not open X/).waitFor();
-    await page.locator("#compose").click();
-    await page.getByText(/Draft opened/).waitFor();
-    const draft = new URL((await page.locator("body").getAttribute("data-intent")) ?? "");
-    assert.equal(draft.origin + draft.pathname, "https://x.com/intent/tweet");
-    assert.equal(draft.searchParams.get("text"), await page.locator("textarea").inputValue());
-    assert.match(draft.searchParams.get("text") ?? "", /Partial 2026.*Retrieval limit reached/s);
-    await page.selectOption("#language", "ja");
-    assert.match(await page.locator("textarea").inputValue(), /2026年の一部.*取得上限あり/s);
-    assert.match(
-      (await page.locator("canvas").getAttribute("data-labels")) ?? "",
-      /2026年の一部.*取得上限あり/s,
-    );
-    await page.locator("#compose").click();
-    assert.equal(
-      new URL((await page.locator("body").getAttribute("data-intent")) ?? "").searchParams.get("text"),
-      await page.locator("textarea").inputValue(),
-    );
-    await page.goto(editorUrl);
-    await page.getByText("PROMPTS", { exact: true }).waitFor();
-    assert.deepEqual(outbound, []);
-    assert.deepEqual(errors, []);
-    await page.close();
-    console.log(width, "story passed");
-  }
+    },
+    { data: history, editor, editorUrl },
+  );
+  await page.goto(panel);
+  await page.locator(".playing").waitFor();
+  assert.match(await wordsOf(page), /^One light per session start$/m);
+  await page.click("#jump");
+  assert.equal(await page.getAttribute("body", "data-intent"), null);
+  assert.equal(await page.getAttribute("body", "data-saved"), null);
+  await page.screenshot({ path: `evidence/capped-${width}.png` });
+  assert.match(await wordsOf(page, "#share canvas"), /^Partial 2024$/m);
+  assert.match(await wordsOf(page, "#share canvas"), /^Retrieval limit reached$/m);
+  await page.click("#png");
+  await page.click("#download");
+  await page.locator('body[data-saved="true"]').waitFor();
+  await page.click("#compose");
+  await page.getByText(/Could not open X/).waitFor();
+  await page.click("#compose");
+  await page.getByText(/Draft opened/).waitFor();
+  const draft = new URL((await page.getAttribute("body", "data-intent")) ?? "");
+  assert.equal(draft.origin + draft.pathname, "https://x.com/intent/tweet");
+  assert.equal(draft.searchParams.get("text"), await page.inputValue("textarea"));
+  assert.match(draft.searchParams.get("text") ?? "", /Partial 2024.*Retrieval limit reached/s);
+  await page.click("#home");
+  await page.locator("#reload").click();
+  await page.locator(".playing").waitFor();
+  await page.goto(editorUrl);
+  await page.click("[data-year='0']");
+  assert.match(await wordsOf(page), /^2,479$/m);
+}
+
+try {
+  // Each run has its own page, so both widths and both sets can share the time.
+  const half = Math.ceil(sizes.length / 2);
+  const runs = await Promise.allSettled([
+    ...widths.flatMap((width) => [story(width), states(width)]),
+    resized(sizes.slice(0, half)),
+    resized(sizes.slice(half)),
+  ]);
+  // Pause stops a reveal partway by the clock, so it runs without the other pages.
+  runs.push(...(await Promise.allSettled([pause()])));
+  // Report every failing run, not only the first.
+  const failed = runs.flatMap((run) => (run.status === "rejected" ? [run.reason] : []));
+  for (const error of failed) console.error(error instanceof Error ? error.message : error);
+  assert.equal(failed.length, 0, `${failed.length} runs failed`);
+  console.log(sizes.map((size) => size.join("x")).join(", "), "passed");
 } finally {
   await browser.close();
 }
