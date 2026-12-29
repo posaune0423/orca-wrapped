@@ -12,9 +12,20 @@ just accept
 just verify-orca
 ```
 
-`just check` runs Biome lint and format verification, TypeScript, Bun tests and packaging. `just accept` runs offline headless Chromium on synthetic records at 390×844 and 1440×900. Inspect `evidence/story-*.png`, `evidence/2-*.png` through `11-*.png` and the 1080×1350 `poster-*.png`. The acceptance script compares downloaded bytes with the rendered canvas, varies private fields, checks measured type spacing, and intercepts clipboard and compose actions. It also simulates the desktop frame bridge, including the save payload and editor document. No OS dialog or X submission is part of the test.
+`just check` runs Biome lint and format verification, TypeScript, Bun tests and packaging. `just accept` runs offline headless Chromium on synthetic records at 390×844 and 1440×900. Inspect `evidence/story-*.png`, `evidence/2-*.png` through `11-*.png` and the 1080×1350 `poster-*.png`. The acceptance script compares downloaded bytes with the rendered canvas, varies private fields, checks measured type spacing, and intercepts clipboard and compose actions. It also simulates the desktop frame bridge, including the save payload and editor document. The media test downloads a looping GIF and an H.264 MP4 when available. It exercises cancel, retry and Web Share with a stub and compares two GIFs with different private fields byte for byte. No OS dialog or X submission is part of the test.
 
-`just verify-orca` unzips into a disposable profile below `.work/`, uses a separate HOME and ORCA_USER_DATA_PATH, requests the orcad backend, binds loopback without pairing and checks the grants before approving that build there. The installed folder must register a worker. Orca only allows scripted requests for development folders, so the test loads the same extracted files in development mode. A synthetic Codex session must appear only after workspace registration. The helper must independently find its model. The script stops its process group and removes that profile. A windowless server cannot verify the native save dialog or external browser handoff.
+For a local decode check after acceptance, run the following with FFmpeg and ffprobe. Expect a single silent video stream, 12 seconds, 120 GIF frames or 288 H.264 frames. Inspect the calendar, December rankings and end card in the downloaded samples.
+
+```sh
+for file in evidence/recap.gif evidence/recap.mp4; do
+  ffprobe -v error -count_frames -show_streams -show_format "$file"
+  ffmpeg -v error -xerror -i "$file" -f null -
+done
+```
+
+H.264 encoding uses WebCodecs. The bundled MIT-licensed mp4-muxer 5.2.2 is pinned for its small in-memory writer. Upstream has deprecated it in favor of Mediabunny. GIF export uses gifenc without WebCodecs.
+
+`just verify-orca` unzips into a disposable profile below `.work/`, uses a separate HOME and ORCA_USER_DATA_PATH, uses the default windowless host on packaged macOS and requests orcad elsewhere, binds loopback without pairing and checks the grants before approving that build there. On macOS 1.4.326 the isolated Node host reports that plugin service is unavailable. The packaged Electron serve host provides it and can run Orca’s own update check. The tests never target your desktop profile. The installed folder must register a worker. Orca only allows scripted requests for development folders, so the test loads the same extracted files in development mode. A synthetic Codex session must appear only after workspace registration. The helper must independently find its model. The script stops its process group and removes that profile. A windowless server cannot verify the native save dialog or external browser handoff.
 
 ## Data boundaries
 

@@ -10,7 +10,8 @@ const env = {
   HOME: root,
   PATH: process.env.PATH,
   ORCA_USER_DATA_PATH: `${root}/data`,
-  ORCA_SERVE_RUNTIME: "orcad",
+  // Packaged macOS 1.4.326 exposes plugin service only on its windowless Electron host.
+  ...(process.platform === "darwin" ? {} : { ORCA_SERVE_RUNTIME: "orcad" }),
   CODEX_HOME: `${root}/.codex`,
   CLAUDE_CONFIG_DIR: `${root}/.claude`,
   XDG_CONFIG_HOME: `${root}/config`,
@@ -63,9 +64,16 @@ const server = spawn(
 );
 try {
   let ready = false;
-  for (let i = 0; i < 30 && server.exitCode === null; i++) {
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline && server.exitCode === null) {
     await Bun.sleep(200);
-    if (call("plugin", "list").ok) {
+    const probe = call("plugin", "list");
+    if (
+      probe.error?.code === "runtime_error" &&
+      probe.error.message?.includes("Plugin service is not available")
+    )
+      throw Error("This isolated Orca host lacks plugin service.");
+    if (probe.ok) {
       ready = true;
       break;
     }

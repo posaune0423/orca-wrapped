@@ -14,6 +14,7 @@ build:
 
 accept: build
     bun scripts/accept.ts
+    bun scripts/media.ts
 
 verify-orca: build
     bun scripts/verify-orca.ts

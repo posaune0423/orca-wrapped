@@ -1,6 +1,6 @@
 {
   "name": "wrapped",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "devDependencies": {
@@ -10,6 +10,8 @@
     "playwright": "latest"
   },
   "dependencies": {
+    "gifenc": "1.0.3",
+    "mp4-muxer": "5.2.2",
     "zod": "^4.6.7"
   }
 }
