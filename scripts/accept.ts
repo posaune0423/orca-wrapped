@@ -43,6 +43,7 @@ try {
       const draw = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (value, x, y) {
         const m = this.measureText(value);
+        this.canvas.dataset.labels = `${this.canvas.dataset.labels ?? ""}${value}\n`;
         if (/^\d[\d,]*$/.test(value))
           this.canvas.dataset.numberEnd = String(y + m.actualBoundingBoxDescent);
         if (["セッション開始", "プロンプト"].includes(value))
@@ -160,9 +161,10 @@ try {
     await openFile(sparse);
     assert(await page.getByText("Orcaで始めたセッション").isVisible());
     for (const size of [54321, 654321]) {
-      const yr = sparse.years[0];
+      const large = structuredClone(sparse);
+      const yr = large.years[0];
       yr.total = yr.days[0] = yr.hours[0] = size;
-      await openFile(sparse);
+      await openFile(large);
       assert(await page.locator("h1").evaluate((el) => el.clientWidth >= el.scrollWidth));
       for (let i = 0; i < 3; i++) await page.locator("#next").click();
       assert(Number(await page.locator("canvas").getAttribute("data-gap")) >= 20);
@@ -177,6 +179,7 @@ try {
       buffer: Buffer.from("{}"),
     });
     await page.getByText(/4MB/).waitFor();
+    sparse.truncated = true;
     await page.addInitScript(
       ({ data, editor }) => {
         Object.assign(window, {
@@ -234,13 +237,17 @@ try {
     for (let i = 0; i < 3; i++) await page.locator("#next").click();
     assert.equal(await page.locator("body").getAttribute("data-intent"), null);
     assert.equal(await page.locator("body").getAttribute("data-saved"), null);
+    await page.screenshot({ path: `evidence/capped-${width}.png`, fullPage: true });
+    const labels = await page.locator("canvas").getAttribute("data-labels");
+    assert.match(labels ?? "", /2026年の一部/);
+    assert.match(labels ?? "", /取得上限あり/);
     await page.locator("#download").click();
     await page.locator('body[data-saved="true"]').waitFor();
     await page.locator("#compose").click();
-    assert.match(
-      (await page.locator("body").getAttribute("data-intent")) ?? "",
-      /^https:\/\/twitter.com\/intent\/tweet\?text=/,
-    );
+    const draft = new URL((await page.locator("body").getAttribute("data-intent")) ?? "");
+    assert.equal(draft.origin + draft.pathname, "https://twitter.com/intent/tweet");
+    assert.equal(draft.searchParams.get("text"), await page.locator("textarea").inputValue());
+    assert.match(draft.searchParams.get("text") ?? "", /2026年の一部.*取得上限あり/s);
     await page.goto(`${pathToFileURL("dist/wrapped/index.html").href}?editor`);
     await page.getByText("Orcaに送ったプロンプト").waitFor();
     assert.deepEqual(outbound, []);

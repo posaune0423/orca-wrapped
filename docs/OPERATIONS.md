@@ -28,9 +28,9 @@ The history worker calls `agent.listSessions` and `workspace.list`. It filters w
 
 Keep private reports out of version control. Delete them manually when no longer needed. Scope, classification, deduplication and authorship are described in [日本語ガイド](README.ja.md). The importer rejects conflicting output names and fails closed on invalid optional exports. On an empty report, check the active local profile, provider retention and worktree registration. On a failed save use desktop isolated frames. Keep exported files under 4 MB for import through the panel.
 
-## Private CI and release
+## Manual CI and release
 
-Linux workflows are manual. Verify free Actions quota and a zero overage spending limit before starting either. Both jobs are limited to eight minutes and superseded runs cancel. A local commit status represents local verification only. There is no push-triggered billable job.
+Linux workflows are manual. Verify free Actions quota and a zero overage spending limit before starting either. Both jobs are limited to eight minutes and superseded runs cancel. A local commit status represents local verification only. There is no push-triggered billable job. The draft workflow only runs in a private repository. It attaches the ZIP alone. Before distributing a build, generate the matching checksum with `(cd dist && shasum -a 256 orca-wrapped.zip > orca-wrapped.zip.sha256)` and include both files.
 
 For a pre-tag private draft, keep the release unpublished and point it to the full verified commit. Attach the tested ZIP and its SHA-256 file. Download both into an empty directory, run `shasum -a 256 -c orca-wrapped.zip.sha256`, then `unzip orca-wrapped.zip`. Verify that the manifest version matches the intended tag. In a disposable local profile, follow the README, run `bun import.js` on synthetic history and verify the report. Run `orca plugin uninstall local.wrapped` only in that profile, confirm removal, then reinstall from the same `./wrapped` and confirm the report still opens. Uninstall removes plugin data. Keep the private report outside the installed folder. See [CHANGELOG](../CHANGELOG.md).
 

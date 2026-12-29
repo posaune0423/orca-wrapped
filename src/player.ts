@@ -64,7 +64,7 @@ function render() {
   const pad = (n: number) => String(n).padStart(2, "0");
   const count = value === null ? "推定不可" : fmt(value);
   const scale = value === null ? 0.54 : Math.min(1, 4.5 / (count.length + unit.length * 0.32));
-  const card = summary(y, history, demo);
+  const card = summary(y, report, demo);
   const details = `<div class="actions"><button id="download">PNGを保存 ↓</button><button id="copy">文章をコピー</button><button id="compose">Xで下書き ↗</button></div><p class="help" role="status">画像は保存後に自分で添付できます。自動投稿はしません。</p><textarea readonly aria-label="共有テキスト">${caption(card)}</textarea>`;
   main.innerHTML = `<header><button id="home" aria-label="ホーム">◒ WRAPPED</button><select aria-label="年">${report.years.map((item, i) => `<option value="${i}" ${i === selected ? "selected" : ""}>${item.year}</option>`).join("")}</select><span>${demo ? "DEMO · " : ""}${pad(page + 1)} / ${pad(scenes.length)}</span><button id="play" aria-label="${playing ? "停止" : "自動再生"}">${playing ? "Ⅱ" : "▶"}</button></header>
  <section><div class="story"><small>${label}</small>${last ? "" : `<h1 style="--scale:${scale}"><b>${count}</b><em>${value === null ? "" : unit}</em></h1>`}<h2>${title}</h2><p>${copy}</p>${last ? details : ""}</div>${art}</section>

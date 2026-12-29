@@ -1,20 +1,24 @@
 import { ocean } from "./art";
-import { streak, type Year } from "./stats";
+import { type Report, streak, type Year } from "./stats";
 import { fmt } from "./story";
 
-export function summary(y: Year, history: boolean, demo: boolean) {
+export function summary(y: Year, report: Pick<Report, "source" | "truncated">, demo: boolean) {
   return {
     year: y.year,
     total: y.total,
     days: y.days.filter(Boolean).length,
     streak: streak(y.days),
-    history,
+    history: report.source === "history",
+    truncated: report.truncated,
     demo,
   };
 }
 type Card = ReturnType<typeof summary>;
+const period = (card: Card) => (card.truncated ? `${card.year}年の一部` : String(card.year));
+const coverage = (card: Card) =>
+  card.truncated ? "取得上限あり · 記録のある範囲で集計" : "記録のある範囲で集計";
 export function caption(card: Card) {
-  return `${card.demo ? "[デモ] " : ""}Orca Wrapped ${card.year}\n${card.history ? "セッション開始" : "プロンプト"} ${fmt(card.total)}回 · 活動${card.days}日 · 最長${card.streak}日連続\n記録のある範囲で集計 #OrcaWrapped`;
+  return `${card.demo ? "[デモ] " : ""}Orca Wrapped ${period(card)}\n${card.history ? "セッション開始" : "プロンプト"} ${fmt(card.total)}回 · 活動${card.days}日 · 最長${card.streak}日連続\n${coverage(card)} #OrcaWrapped`;
 }
 export function intent(card: Card) {
   return `https://twitter.com/intent/tweet?text=${encodeURIComponent(caption(card))}`;
@@ -37,7 +41,7 @@ export function poster(canvas: HTMLCanvasElement, card: Card) {
     return y + bounds.actualBoundingBoxDescent;
   };
   text("ORCA / WRAPPED", 56, 92, 49, 640);
-  text((card.demo ? "DEMO  " : "") + card.year, 720, 92, 46, 310, lime);
+  text((card.demo ? "DEMO  " : "") + period(card), 720, 92, 46, 310, lime);
   ctx.fillRect(56, 126, 968, 4);
   const bottom = text(fmt(card.total), 44, 355, 258, 960);
   const unit = card.history ? "セッション開始" : "プロンプト";
@@ -70,6 +74,6 @@ export function poster(canvas: HTMLCanvasElement, card: Card) {
   text("最長連続", 566, 1095, 38, 450, lime);
   text(`${card.days}日`, 56, 1232, 136, 438);
   text(`${card.streak}日`, 562, 1232, 136, 438);
-  text("記録のある範囲で集計", 62, 1302, 30, 630);
+  text(coverage(card), 62, 1302, 30, 630);
   text("#OrcaWrapped", 742, 1302, 35, 280);
 }

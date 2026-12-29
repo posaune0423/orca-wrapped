@@ -25,7 +25,12 @@ for (const name of ["LICENSE", "orca-plugin.json"]) await copyFile(name, `${dir}
 await Bun.write("dist/import.js", await bundle("scripts/import.ts", "bun"));
 await copyFile("node_modules/zod/LICENSE", `${dir}/ZOD-LICENSE`);
 await copyFile("docs/README.ja.md", "dist/README.ja.md");
+const screenshots = ["start", "streak", "months", "share", "poster"].map((name) => `demo/${name}.png`);
+await mkdir("dist/demo", { recursive: true });
+for (const image of screenshots) await copyFile(`docs/${image}`, `dist/${image}`);
 await rm("dist/orca-wrapped.zip", { force: true });
-execFileSync("zip", ["-q", "-r", "orca-wrapped.zip", "wrapped", "import.js", "README.ja.md"], {
-  cwd: "dist",
-});
+execFileSync(
+  "zip",
+  ["-q", "-X", "-r", "orca-wrapped.zip", "wrapped", "import.js", "README.ja.md", ...screenshots],
+  { cwd: "dist" },
+);

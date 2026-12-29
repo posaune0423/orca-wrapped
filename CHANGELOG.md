@@ -1,8 +1,13 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## Unreleased
 
-First private build for Orca Desktop 1.4.324 and later.
+- Mark capped reports as partial years on the PNG, copied text and X draft.
+- Include synthetic story and sharing examples in the English and Japanese guides and bundle the Japanese guide's images with the ZIP.
+
+## 0.1.0 (2026-12-28)
+
+First release for Orca Desktop 1.4.324 and later.
 
 - Review local session starts by year, hour, day, streak and repository. The host provides recent history and may include automated work with generic titles.
 - Import supported Orca-linked Codex and Claude histories locally to see prompt counts, request categories, patterns, model rankings and monthly changes. A gap of more than 30 minutes separates estimated focus intervals.
