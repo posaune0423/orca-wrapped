@@ -40,6 +40,7 @@ aside {
   gap: 12px;
 }
 header {
+  flex-wrap: wrap;
   font-size: clamp(12px, 1.1vw, 17px);
   letter-spacing: 0.04em;
   border-bottom: 1px solid;
@@ -47,6 +48,9 @@ header {
   font-weight: 800;
 }
 header span {
+  white-space: nowrap;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
   margin-left: auto;
 }
 button,
@@ -394,7 +398,7 @@ textarea {
   resize: none;
   display: block;
   width: 100%;
-  height: 6em;
+  height: 7.4em;
   color: inherit;
   background: none;
   border: 0;
@@ -472,7 +476,7 @@ canvas {
   }
   textarea {
     font-size: 11px;
-    height: 5.9em;
+    height: 7.4em;
   }
   aside {
     font-size: 11px;
@@ -490,9 +494,6 @@ canvas {
   footer {
     font-size: 15px;
   }
-  .months {
-    grid-template-columns: 1fr;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   main .whale,
@@ -504,13 +505,110 @@ canvas {
     animation: none;
   }
 }
-.pulls {
-  font-size: clamp(38px, 7vw, 108px);
-  font-weight: 900;
-  letter-spacing: 0;
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
 }
-@media (max-width: 740px) {
-  .pulls {
-    font-size: 14vw;
+.brand img {
+  width: 2.5em;
+  height: 2.5em;
+}
+#play {
+  width: 2.65em;
+  height: 2.65em;
+  padding: 0;
+}
+.choice {
+  display: inline-grid;
+  align-items: center;
+  position: relative;
+}
+.choice select {
+  field-sizing: content;
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  line-height: 1.25;
+  padding: 0.65em 2.15em 0.65em 0.95em;
+  font-variant-numeric: tabular-nums;
+}
+.choice svg {
+  pointer-events: none;
+  position: absolute;
+  inset-inline-end: 0.75em;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 0.95em;
+  height: 0.95em;
+}
+.mix {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1.25em;
+}
+.mix .rank {
+  gap: 0.5em;
+  align-items: center;
+  font-size: clamp(12px, 1.12vw, 18px);
+}
+.mix .rank strong {
+  font-size: 1.2em;
+}
+.months span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.mix .rank span {
+  display: none;
+}
+.months {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.months > div {
+  min-width: 0;
+}
+.ranking .rank strong {
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  header {
+    font-size: clamp(10px, 2.86vw, 14px);
+    gap: 5px;
+  }
+  .brand img {
+    width: 2.7em;
+    height: 2.7em;
+  }
+  .brand strong {
+    font-size: 0.9em;
+  }
+  .choice select {
+    padding-inline: 0.75em 1.95em;
+  }
+  .choice svg {
+    inset-inline-end: 0.6em;
+  }
+  #pick,
+  #demo {
+    font-size: 16px;
+  }
+}
+@media (max-width: 375px) {
+  #home strong {
+    display: none;
+  }
+  .months {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 290px) {
+  header {
+    font-size: 10px;
+  }
+  .mix {
+    grid-template-columns: 1fr;
   }
 }

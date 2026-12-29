@@ -43,9 +43,19 @@ try {
       const draw = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (value, x, y) {
         const m = this.measureText(value);
+        this.canvas.dataset.labels = `${this.canvas.dataset.labels ?? ""}${value}\n`;
         if (/^\d[\d,]*$/.test(value))
           this.canvas.dataset.numberEnd = String(y + m.actualBoundingBoxDescent);
-        if (["セッション開始", "プロンプト"].includes(value))
+        if (
+          [
+            "session starts",
+            "session start",
+            "prompts",
+            "prompt",
+            "セッション開始",
+            "プロンプト",
+          ].includes(value)
+        )
           this.canvas.dataset.gap = String(
             y - m.actualBoundingBoxAscent - Number(this.canvas.dataset.numberEnd),
           );
@@ -53,18 +63,84 @@ try {
       };
     });
     await page.goto(pathToFileURL("dist/wrapped/index.html").href);
+    assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    assert(await page.getByText("Try demo").isVisible());
+    await page.locator(".brand img").evaluate((img) => (img as HTMLImageElement).decode());
+    async function checkChoices() {
+      for (const zoom of [1, 1.25, 1.5, 2]) {
+        const boxes = await page.evaluate((scale) => {
+          document.documentElement.style.zoom = String(scale);
+          return Array.from(document.querySelectorAll("select"), (field) => {
+            const icon = field.parentElement?.querySelector("svg");
+            if (!icon) throw Error("Missing indicator");
+            const box = field.getBoundingClientRect(),
+              mark = icon.getBoundingClientRect();
+            const ctx = document.createElement("canvas").getContext("2d");
+            if (!ctx) throw Error();
+            const css = getComputedStyle(field);
+            ctx.font = css.font;
+            const label = ctx.measureText(field.selectedOptions[0].text).width;
+            const textEnd = box.left + (parseFloat(css.paddingLeft) + label + 1) * scale;
+            return [
+              field.id,
+              Math.abs(box.top + box.height / 2 - mark.top - mark.height / 2),
+              box.right - mark.right,
+              mark.left - textEnd,
+              field.matches(":enabled") &&
+                document.elementFromPoint(mark.left + mark.width / 2, mark.top + mark.height / 2) ===
+                  field,
+            ] as const;
+          });
+        }, zoom);
+        assert(boxes.length);
+        for (const [id, offset, inset, gap, clickable] of boxes)
+          assert(
+            offset < 1 && inset >= 5 * zoom && gap >= 2 * zoom && clickable,
+            JSON.stringify({ width, zoom, id, offset, inset, gap, clickable }),
+          );
+      }
+      await page.evaluate(() => (document.documentElement.style.zoom = ""));
+    }
+    await checkChoices();
+    await page.selectOption("#language", "ja");
+    assert(await page.getByText("デモ", { exact: true }).isVisible());
+    await checkChoices();
+    await page.selectOption("#language", "en");
     await page.locator("#demo").click();
     await page.locator(".story").waitFor();
+    await checkChoices();
+    await page.selectOption("#language", "ja");
+    await checkChoices();
+    await page.selectOption("#language", "en");
+    for (const size of [320, 375, 390, 480, 768, 1440]) {
+      if (width !== 390) break;
+      await page.setViewportSize({ width: size, height: 844 });
+      for (const locale of ["ja", "en"]) {
+        await page.selectOption("#language", locale);
+        assert(
+          await page.evaluate(() => {
+            const play = document.querySelector("#play")?.getBoundingClientRect();
+            const home = document.querySelector("#home")?.getBoundingClientRect();
+            return home && play && Math.abs(home.top + home.height / 2 - play.top - play.height / 2) < 1;
+          }),
+          `Header wrapped at ${size} in ${locale}`,
+        );
+        if (size === 320) await checkChoices();
+      }
+    }
+    if (width === 390) await page.setViewportSize({ width, height: 844 });
+    await page.locator("#language").blur();
+    await page.mouse.move(1, 1);
     await page.screenshot({ path: `evidence/story-${width}.png` });
     await page.keyboard.press("ArrowRight");
-    assert(await page.getByText("STREAK").isVisible());
+    assert(await page.getByText("LONGEST STREAK").isVisible());
     await page.keyboard.press("ArrowLeft");
-    await page.selectOption("select", "1");
-    assert.equal(await page.locator("option:checked").textContent(), "2025");
-    await page.selectOption("select", "0");
+    await page.selectOption("#year", "1");
+    assert.equal(await page.locator("#year option:checked").textContent(), "2025");
+    await page.selectOption("#year", "0");
     await page.locator("#play").click();
-    await page.getByRole("button", { name: "停止" }).click();
-    assert(await page.getByText("THE YEAR").isVisible());
+    await page.getByRole("button", { name: "Pause" }).click();
+    assert(await page.getByText("PROMPTS", { exact: true }).isVisible());
     await page.evaluate(() => {
       const swipe = (type: string, x: number) => {
         const t = new Touch({ identifier: 1, target: document.body, clientX: x });
@@ -77,22 +153,23 @@ try {
     });
     assert.equal(await page.locator("[data-day]").count(), 365);
     await page.locator("[data-day='19']").click();
-    assert.match(await page.locator("output").innerText(), /1月20日/);
+    assert.match(await page.locator("output").innerText(), /Jan 20/);
     for (const [index, label] of [
-      "STREAK",
+      "LONGEST STREAK",
       "PEAK HOUR",
-      "DEEP DIVE",
+      "LONGEST SESSION SPAN",
       "TOP MODELS",
-      "MONTH BY MONTH",
-      "YOUR REQUESTS",
-      "SIGNATURE",
-      "TOP REPOSITORIES",
-      "SHIPPED",
-      "SHARE YOUR YEAR",
+      "CHANGE AT THE TOP",
+      "ACTIVITY MIX",
+      "SIGNATURE PHRASE",
+      "PROJECTS",
+      "YOUR CONTRIBUTIONS",
+      "SHARE",
     ].entries()) {
       if (index) await page.locator("#next").click();
       assert.equal(await page.locator("small").textContent(), label);
       assert(await page.evaluate(() => document.getAnimations().length === 0));
+      await page.mouse.move(1, 1);
       await page.screenshot({ path: `evidence/${index + 2}-${width}.png`, fullPage: true });
       const overflow = await page.evaluate(() =>
         Array.from(document.querySelectorAll("h1,header,.story,footer,.calendar,.months,.ranking"))
@@ -116,13 +193,16 @@ try {
     );
     await page.locator("#copy").click();
     const copy = await page.locator("body").getAttribute("data-copy");
-    assert(copy?.includes("2,891"));
+    assert.match(
+      copy ?? "",
+      /\[Demo\] Orca Wrapped 2026\n2,891 prompts · 241 active days · 9-day streak/,
+    );
     await page.locator("#compose").click();
     const url = new URL((await page.locator("body").getAttribute("data-url")) ?? "");
     assert.equal(url.hostname, "twitter.com");
     assert.equal(url.searchParams.get("text"), copy);
     await page.locator("#next").click();
-    assert(await page.getByText("THE YEAR").isVisible());
+    assert(await page.getByText("PROMPTS", { exact: true }).isVisible());
     async function openFile(data: unknown) {
       await page.locator("#home").click();
       const picker = page.waitForEvent("filechooser");
@@ -158,15 +238,16 @@ try {
     c.add({ date: new Date(2026, 0, 1), session: "one" });
     const sparse = c.report("history");
     await openFile(sparse);
-    assert(await page.getByText("Orcaで始めたセッション").isVisible());
+    assert(await page.getByText("SESSION STARTS", { exact: true }).isVisible());
     for (const size of [54321, 654321]) {
-      const yr = sparse.years[0];
+      const large = structuredClone(sparse);
+      const yr = large.years[0];
       yr.total = yr.days[0] = yr.hours[0] = size;
-      await openFile(sparse);
+      await openFile(large);
       assert(await page.locator("h1").evaluate((el) => el.clientWidth >= el.scrollWidth));
       for (let i = 0; i < 3; i++) await page.locator("#next").click();
       assert(Number(await page.locator("canvas").getAttribute("data-gap")) >= 20);
-      assert((await page.locator("textarea").inputValue()).includes("セッション開始"));
+      assert((await page.locator("textarea").inputValue()).includes("session starts"));
     }
     await page.locator("#home").click();
     const invalid = page.waitForEvent("filechooser");
@@ -176,7 +257,8 @@ try {
       mimeType: "application/json",
       buffer: Buffer.from("{}"),
     });
-    await page.getByText(/4MB/).waitFor();
+    await page.getByText(/4 MB/).waitFor();
+    sparse.truncated = true;
     await page.addInitScript(
       ({ data, editor }) => {
         Object.assign(window, {
@@ -230,19 +312,34 @@ try {
       { data: sparse, editor: privateReport },
     );
     await page.reload();
-    await page.getByText("Orcaで始めたセッション").waitFor();
+    await page.getByText("SESSION STARTS", { exact: true }).waitFor();
     for (let i = 0; i < 3; i++) await page.locator("#next").click();
     assert.equal(await page.locator("body").getAttribute("data-intent"), null);
     assert.equal(await page.locator("body").getAttribute("data-saved"), null);
+    await page.screenshot({ path: `evidence/capped-${width}.png`, fullPage: true });
+    const labels = await page.locator("canvas").getAttribute("data-labels");
+    assert.match(labels ?? "", /Partial 2026/);
+    assert.match(labels ?? "", /Retrieval limit reached/);
     await page.locator("#download").click();
     await page.locator('body[data-saved="true"]').waitFor();
     await page.locator("#compose").click();
+    const draft = new URL((await page.locator("body").getAttribute("data-intent")) ?? "");
+    assert.equal(draft.origin + draft.pathname, "https://twitter.com/intent/tweet");
+    assert.equal(draft.searchParams.get("text"), await page.locator("textarea").inputValue());
+    assert.match(draft.searchParams.get("text") ?? "", /Partial 2026.*Retrieval limit reached/s);
+    await page.selectOption("#language", "ja");
+    assert.match(await page.locator("textarea").inputValue(), /2026年の一部.*取得上限あり/s);
     assert.match(
-      (await page.locator("body").getAttribute("data-intent")) ?? "",
-      /^https:\/\/twitter.com\/intent\/tweet\?text=/,
+      (await page.locator("canvas").getAttribute("data-labels")) ?? "",
+      /2026年の一部.*取得上限あり/s,
+    );
+    await page.locator("#compose").click();
+    assert.equal(
+      new URL((await page.locator("body").getAttribute("data-intent")) ?? "").searchParams.get("text"),
+      await page.locator("textarea").inputValue(),
     );
     await page.goto(`${pathToFileURL("dist/wrapped/index.html").href}?editor`);
-    await page.getByText("Orcaに送ったプロンプト").waitFor();
+    await page.getByText("PROMPTS", { exact: true }).waitFor();
     assert.deepEqual(outbound, []);
     assert.deepEqual(errors, []);
     await page.close();

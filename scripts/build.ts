@@ -14,18 +14,49 @@ async function bundle(entry: string, target: "browser" | "node" | "bun") {
   if (!result.success) throw new Error(result.logs.join("\n"));
   return result.outputs[0].text();
 }
+const icon = Buffer.from(await Bun.file("assets/orca.png").arrayBuffer()).toString("base64");
 const js = await bundle("src/player.ts", "browser");
 const css = await Bun.file("src/style.css").text();
 await Bun.write(
   `${dir}/index.html`,
-  `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orca Wrapped</title><style>${css}</style></head><body><main></main><script>${js.replace(/<\/script/gi, "<\\/script")}</script></body></html>`,
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orca Wrapped</title><style>${css}</style></head><body><img alt="Orca" width="36" height="36" src="data:image/png;base64,${icon}"><main></main><script>${js.replace(/<\/script/gi, "<\\/script")}</script></body></html>`,
 );
 await Bun.write(`${dir}/worker.mjs`, await bundle("src/worker.ts", "node"));
 for (const name of ["LICENSE", "orca-plugin.json"]) await copyFile(name, `${dir}/${name}`);
 await Bun.write("dist/import.js", await bundle("scripts/import.ts", "bun"));
 await copyFile("node_modules/zod/LICENSE", `${dir}/ZOD-LICENSE`);
-await copyFile("docs/README.ja.md", "dist/README.ja.md");
+await copyFile("assets/ORCA-LICENSE", `${dir}/ORCA-LICENSE`);
+await copyFile("README.md", "dist/README.md");
+await mkdir("dist/docs", { recursive: true });
+for (const name of ["README.ja.md", "OPERATIONS.md", "DESIGN.md"])
+  await copyFile(`docs/${name}`, `dist/docs/${name}`);
+for (const name of ["LICENSE", "CHANGELOG.md"]) await copyFile(name, `dist/${name}`);
+const screenshots = ["start", "streak", "months", "share", "poster", "mix"].map(
+  (name) => `docs/demo/${name}.png`,
+);
+await mkdir("dist/docs/demo", { recursive: true });
+for (const image of screenshots) await copyFile(image, `dist/${image}`);
 await rm("dist/orca-wrapped.zip", { force: true });
-execFileSync("zip", ["-q", "-r", "orca-wrapped.zip", "wrapped", "import.js", "README.ja.md"], {
-  cwd: "dist",
-});
+execFileSync(
+  "zip",
+  [
+    "-q",
+    "-X",
+    "-r",
+    "orca-wrapped.zip",
+    "wrapped",
+    "import.js",
+    "README.md",
+    "docs/README.ja.md",
+    "docs/OPERATIONS.md",
+    "docs/DESIGN.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    ...screenshots,
+  ],
+  { cwd: "dist" },
+);
+const digest = new Bun.CryptoHasher("sha256")
+  .update(await Bun.file("dist/orca-wrapped.zip").arrayBuffer())
+  .digest("hex");
+await Bun.write("dist/orca-wrapped.zip.sha256", `${digest}  orca-wrapped.zip\n`);
