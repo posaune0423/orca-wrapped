@@ -58,6 +58,38 @@ try {
     const mp4 = await save("mp4", "evidence/recap.mp4");
     assert(mp4.includes("avc1"));
     assert(mp4.indexOf("moov") < mp4.indexOf("mdat"));
+    await page.evaluate(() => {
+      window.orca = {
+        plugin: { request: async () => undefined },
+        files: {
+          saveAs: async ({ data, mimeType, suggestedName }) => {
+            if (
+              !navigator.userActivation.isActive ||
+              new TextDecoder().decode(data.slice(4, 8)) !== "ftyp"
+            )
+              throw Error();
+            document.body.dataset.video = [mimeType, suggestedName, data.byteLength].join(":");
+            return { status: "saved" };
+          },
+        },
+      };
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.click("#mp4");
+    await page.waitForFunction(
+      () => Number(document.querySelector<HTMLInputElement>("#seek")?.value) < 3,
+    );
+    await page.click("#create");
+    await page.click("#download");
+    assert.match(
+      (await page.getAttribute("body", "data-video")) ?? "",
+      /^video\/mp4:orca-wrapped-2026\.mp4:\d+$/,
+    );
+    await page.locator("#download").blur();
+    for (const key of ["Space", "ArrowRight", "ArrowLeft"]) await page.keyboard.press(key);
+    assert(await page.isVisible("#download"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
   } else console.log("H.264 unavailable. Skipped MP4.");
   await page.addInitScript(() => {
     Object.defineProperty(window, "VideoEncoder", { value: undefined });
@@ -69,10 +101,22 @@ try {
       },
     });
   });
-  const report = sample(),
-    y = report.years[0];
+
   for (const value of ["SECRET", "PRIVATE"]) {
-    y.models.push([value, 3]);
+    const report = sample(),
+      y = report.years[0];
+    y.months = y.months.map(() => []);
+    y.months[0] = [
+      [value, 1200],
+      ["claude-opus-5-6", 400],
+      ["gpt-5.2-codex", 280],
+    ];
+    y.months[6] = [
+      ["anthropic/claude-opus-5-6", 300],
+      ["openai/gpt-5.2-codex", 300],
+      ["claude-fable-5-2", 411],
+    ];
+    y.models = y.months.flat();
     y.categories.push([value, 4]);
     y.phrases = y.repos = [[value, 6]];
     report.zone = value;
@@ -128,6 +172,7 @@ try {
   });
   await page.selectOption("#language", "ja");
   assert.equal(await page.locator(".extras :checked").count(), 0);
+  await page.check("#insights");
   await page.click("#create");
   await page.click("#download");
   assert.match(

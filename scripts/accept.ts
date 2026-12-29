@@ -7,6 +7,9 @@ import { sample } from "../src/demo";
 import { Collection } from "../src/stats";
 
 mkdirSync("evidence", { recursive: true });
+const { contributes } = await Bun.file("dist/wrapped/orca-plugin.json").json();
+const panel = pathToFileURL(`dist/wrapped/${contributes.panels[0].entry}`).href;
+const editorUrl = pathToFileURL(`dist/wrapped/${contributes.customEditors[0].entry}`).href;
 const browser = await chromium.launch({ headless: true, args: ["--renderer-process-limit=2"] });
 try {
   for (const width of [390, 1440]) {
@@ -62,7 +65,7 @@ try {
         draw.call(this, value, x, y);
       };
     });
-    await page.goto(pathToFileURL("dist/wrapped/index.html").href);
+    await page.goto(panel);
     assert.equal(await page.locator("html").getAttribute("lang"), "en");
     assert(await page.getByText("Try demo").isVisible());
     await page.locator(".brand img").evaluate((img) => (img as HTMLImageElement).decode());
@@ -201,7 +204,7 @@ try {
     );
     await page.locator("#compose").click();
     const url = new URL((await page.locator("body").getAttribute("data-url")) ?? "");
-    assert.equal(url.hostname, "twitter.com");
+    assert.equal(url.hostname, "x.com");
     assert.equal(url.searchParams.get("text"), copy);
     await page.locator("#next").click();
     assert(await page.getByText("PROMPTS", { exact: true }).isVisible());
@@ -262,11 +265,12 @@ try {
     await page.getByText(/4 MB/).waitFor();
     sparse.truncated = true;
     await page.addInitScript(
-      ({ data, editor }) => {
+      ({ data, editor, editorUrl }) => {
+        // Orca classifies every URL declared as a custom editor as an editor, even in a panel.
         Object.assign(window, {
           orca: {
             document:
-              location.search === "?editor"
+              location.href === editorUrl
                 ? { get: async () => ({ content: { text: JSON.stringify(editor) } }) }
                 : undefined,
             plugin: {
@@ -304,6 +308,10 @@ try {
             },
             shell: {
               openExternal: async (url: string) => {
+                if (!document.body.dataset.attempt) {
+                  document.body.dataset.attempt = "1";
+                  return { opened: false };
+                }
                 document.body.dataset.intent = url;
                 return { opened: true };
               },
@@ -311,7 +319,7 @@ try {
           },
         });
       },
-      { data: sparse, editor: privateReport },
+      { data: sparse, editor: privateReport, editorUrl },
     );
     await page.reload();
     await page.getByText("SESSION STARTS", { exact: true }).waitFor();
@@ -326,8 +334,11 @@ try {
     await page.locator("#download").click();
     await page.locator('body[data-saved="true"]').waitFor();
     await page.locator("#compose").click();
+    await page.getByText(/Could not open X/).waitFor();
+    await page.locator("#compose").click();
+    await page.getByText(/Draft opened/).waitFor();
     const draft = new URL((await page.locator("body").getAttribute("data-intent")) ?? "");
-    assert.equal(draft.origin + draft.pathname, "https://twitter.com/intent/tweet");
+    assert.equal(draft.origin + draft.pathname, "https://x.com/intent/tweet");
     assert.equal(draft.searchParams.get("text"), await page.locator("textarea").inputValue());
     assert.match(draft.searchParams.get("text") ?? "", /Partial 2026.*Retrieval limit reached/s);
     await page.selectOption("#language", "ja");
@@ -341,7 +352,7 @@ try {
       new URL((await page.locator("body").getAttribute("data-intent")) ?? "").searchParams.get("text"),
       await page.locator("textarea").inputValue(),
     );
-    await page.goto(`${pathToFileURL("dist/wrapped/index.html").href}?editor`);
+    await page.goto(editorUrl);
     await page.getByText("PROMPTS", { exact: true }).waitFor();
     assert.deepEqual(outbound, []);
     assert.deepEqual(errors, []);

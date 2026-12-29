@@ -705,7 +705,8 @@ input {
 }
 .transport button {
   padding: 4px 8px;
-  width: 36px;
+  min-width: 44px;
+  min-height: 44px;
 }
 .transport input {
   min-width: 24px;

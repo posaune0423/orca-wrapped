@@ -225,6 +225,16 @@ main.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLElement && e.target.matches("input,select,textarea")) return;
+  if (main.classList.contains("sharing")) {
+    if (e.code === "Space" && !(e.target instanceof HTMLButtonElement)) {
+      const preview = main.querySelector<HTMLButtonElement>(".transport:not([hidden]) #preview");
+      if (preview) {
+        e.preventDefault();
+        preview.click();
+      }
+    }
+    return;
+  }
   const id =
     e.key === "ArrowRight"
       ? "next"
@@ -242,7 +252,7 @@ let swipe: number | undefined;
 main.addEventListener(
   "touchstart",
   (e) => {
-    swipe = (e.target as HTMLElement).closest("input,textarea,button,select")
+    swipe = (e.target as HTMLElement).closest("input,textarea,button,select,label,.preview,.controls")
       ? undefined
       : e.touches[0]?.clientX;
   },

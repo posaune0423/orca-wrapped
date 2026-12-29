@@ -1,4 +1,4 @@
-import { encode, supportsVideo, type Format } from "./encode";
+import { GifSizeError, encode, supportsVideo, type Format } from "./encode";
 import { draw, duration } from "./film";
 import { words, type Language } from "./language";
 import { recap } from "./recap";
@@ -30,7 +30,7 @@ export function studio(
  <button id="mp4" disabled>MP4</button><button id="gif">GIF</button><button id="png">PNG</button></div>
  <div class="extras">${option("calendar", tr("Daily counts", "日別の回数"))}
  ${choices.prs !== undefined || choices.commits !== undefined ? option("git", tr("Commits & PRs", "コミットとPR")) : ""}
- ${choices.models || choices.mix || choices.span ? option("insights", tr("Models, activity & chat span", "モデル・依頼の内訳・会話時間")) : ""}</div>
+ ${choices.models || choices.otherModels || choices.mix || choices.span ? option("insights", tr("Models, activity & chat span", "モデル・依頼の内訳・会話時間")) : ""}</div>
  <div class="actions"><button id="create"></button><button id="download" hidden></button><button id="send" hidden>${tr("Share file", "ファイルを共有")}</button><button id="cancel" hidden>${tr("Cancel", "中止")}</button></div>
  <p class="help" role="status"></p>
  <textarea readonly aria-label="${tr("Share text", "共有テキスト")}">${captionText}</textarea>
@@ -142,9 +142,18 @@ export function studio(
       status.textContent = `${tr("Ready", "作成完了")} · ${(blob.size / 1e6).toFixed(2)} MB`;
       if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] }))
         send.hidden = false;
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) return;
       stop();
+      if (error instanceof GifSizeError) {
+        create.disabled = true;
+        create.textContent = tr("GIF over 5 MB", "GIFが5MBを超えました");
+        status.textContent = tr(
+          "Choose MP4 or PNG, or remove optional details.",
+          "MP4かPNGを選ぶか、追加項目を減らしてください。",
+        );
+        return;
+      }
       create.textContent = tr("Retry", "再試行");
       status.textContent = tr(
         "Export failed. Retry or choose another format.",
@@ -218,6 +227,10 @@ export function studio(
     try {
       if (window.orca) {
         if (!(await window.orca.shell?.openExternal(url))?.opened) throw Error();
+        status.textContent = tr(
+          "Draft opened. Attach the saved file.",
+          "下書きを開きました。保存したファイルを添付してください。",
+        );
       } else window.open(url, "_blank", "noopener,noreferrer");
     } catch {
       status.textContent = tr(

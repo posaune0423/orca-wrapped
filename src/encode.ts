@@ -4,6 +4,7 @@ import { draw, duration } from "./film";
 import type { Recap } from "./recap";
 import type { Language } from "./language";
 
+export class GifSizeError extends Error {}
 export type Format = "mp4" | "gif" | "png";
 const video: VideoEncoderConfig = {
   codec: "avc1.420028",
@@ -11,7 +12,7 @@ const video: VideoEncoderConfig = {
   height: 1080,
   framerate: 24,
   bitrate: 4_000_000,
-  latencyMode: "realtime",
+  latencyMode: "quality",
   avc: { format: "avc" },
 };
 export async function supportsVideo() {
@@ -56,11 +57,13 @@ export async function encode(
         })
       : undefined;
   let error: unknown;
+  let written = 0;
   const encoder = mux
     ? new VideoEncoder({
         output: (chunk, meta) => {
           try {
             mux.addVideoChunk(chunk, meta);
+            written++;
           } catch (e) {
             error = e;
           }
@@ -107,12 +110,13 @@ export async function encode(
     if (gif) {
       gif.finish();
       const result = new Blob([gif.bytes()], { type: "image/gif" });
-      if (result.size > 5_000_000) throw Error("GIF over mobile limit");
+      if (result.size > 5_000_000) throw new GifSizeError();
       return result;
     }
     if (!encoder || !mux) throw Error("No encoder");
     await encoder.flush();
     if (error) throw error;
+    if (written !== frames) throw Error("Incomplete video");
     mux.finalize();
     return new Blob([mux.target.buffer], { type: "video/mp4" });
   } finally {

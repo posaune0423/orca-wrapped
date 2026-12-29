@@ -4,6 +4,7 @@
 
 - Preview, scrub and save a silent 12-second MP4 or looping GIF locally. Keep the PNG option, copy a caption, open an X draft or use file sharing on supported devices.
 - Start with aggregate counts. Opt into daily tiles, recognized model rankings, activity mix, estimated chat span, authored commits and opened PRs. Keep arbitrary labels and prompt text private.
+- Group current Claude and Codex IDs before ranking and show unrecognized IDs only in a separate combined count. Separate panel and editor entry paths so Orca can load session starts. Keep finished exports available during keyboard preview.
 - Bring the same dark ink, cyan waves and seafoam highlights to the English and Japanese player, share studio and exported files. Respect reduced motion and retain coverage warnings.
 
 ## 0.1.1 (2026-12-29)

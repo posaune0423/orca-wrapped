@@ -34,7 +34,7 @@ export function draw(
     card = film.card,
     scenes = chapters(film);
   // Leave the final December rankings on screen for 1.5s and the end card for 2.5s.
-  const rankingSeconds = film.models ? 2.75 : 0;
+  const rankingSeconds = scenes.includes("models") ? 2.75 : 0;
   const regular =
     (duration - 2.5 - rankingSeconds) /
     scenes.filter((name) => name !== "models" && name !== "end").length;
@@ -86,16 +86,15 @@ export function draw(
   const number = (n: number) => text(fmt(n), 52, 506, 250, 960);
   const unit = (s: string) => text(s, 68, 641, 67, 942);
   const days = (n: number) => tr(plural(n, "day"), "日");
-  function bars(rows: Row[], monthly?: number[][]) {
+  function bars(rows: Row[], monthly?: number[][], other?: number) {
     const at = Math.max(1, Math.floor(clamp(local / 1.25) * 12));
+    const cumulative = (series: number[]) => series.slice(0, at).reduce((sum, n) => sum + n, 0);
     const values = rows.map(([name, n], i) => {
-      const value = monthly
-        ? monthly[i].reduce((sum, v, m) => sum + (m < at ? v : 0), 0)
-        : n * ease(t * 2 - i * 0.08);
+      const value = monthly ? cumulative(monthly[i]) : n * ease(t * 2 - i * 0.08);
       return { name, value, i };
     });
     const high = Math.max(1, ...values.map((v) => v.value));
-    if (monthly)
+    if (monthly || (other && film.monthlyOther))
       text(
         tr(`THROUGH MONTH  ${String(at).padStart(2, "0")} / 12`, `${at}月までの累計`),
         68,
@@ -105,6 +104,13 @@ export function draw(
         dim,
         true,
       );
+    if (other) {
+      const n = film.monthlyOther ? cumulative(film.monthlyOther) : other;
+      const y = rows.length ? 1120 : 650;
+      rect(68, y - 85, 940, 3);
+      text(tr("Other models combined", "その他のモデル合計"), 68, y, 46, 616, dim);
+      text(fmt(n), 714, y, 49, 294, dim, true);
+    }
     for (const [j, { name, value, i }] of values.sort((a, b) => b.value - a.value).entries()) {
       const y = (rows.length > 3 ? 463 : 552) + j * 181;
       text(name, 68, y, 55, 605);
@@ -152,16 +158,17 @@ export function draw(
       const color = i >= count || !v ? rule : v / peak > 0.75 ? mint : v / peak > 0.4 ? cyan : "#448bbd";
       rect(68 + x * step, 706 + y * step, step * 0.83, step * 0.83, color);
     });
-  } else if (scene === "models" && film.models) {
-    label(tr("TOP MODELS  /  PROMPTS", "モデル別の入力数"));
-    bars(film.models, film.monthly);
+  } else if (scene === "models") {
+    label(tr("PROMPTS BY MODEL", "モデル別の入力数"));
+    bars(film.models ?? [], film.monthly, film.otherModels);
   } else if (scene === "mix" && film.mix) {
     label(tr("ACTIVITY MIX  /  PROMPTS", "依頼の内訳  /  入力数"));
     bars(film.mix.map(([k, n]) => [category(k, lang), n]));
   } else if (scene === "streak") {
     label(tr("LONGEST STREAK", "最長連続記録"));
-    number(Math.round(card.streak * progress));
-    unit(days(card.streak));
+    const current = Math.round(card.streak * progress);
+    number(current);
+    unit(days(current));
     const ticks = Math.min(card.streak, 60);
     for (let i = 0; i < ticks; i++)
       rect(

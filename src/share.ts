@@ -36,5 +36,5 @@ export function caption(card: Card, lang: Language = "en") {
   return `${card.demo ? tr("[Demo] ", "[デモ] ") : ""}Orca Wrapped ${period(card, lang)}\n${line}\n${coverage(card, lang)} #OrcaWrapped`;
 }
 export function intent(card: Card, lang: Language = "en") {
-  return `https://twitter.com/intent/tweet?text=${encodeURIComponent(caption(card, lang))}`;
+  return `https://x.com/intent/tweet?text=${encodeURIComponent(caption(card, lang))}`;
 }

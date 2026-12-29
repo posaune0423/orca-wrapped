@@ -21,6 +21,8 @@ await Bun.write(
   `${dir}/index.html`,
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orca Wrapped</title><style>${css}</style></head><body><img alt="Orca" width="36" height="36" src="data:image/png;base64,${icon}"><main></main><script>${js.replace(/<\/script/gi, "<\\/script")}</script></body></html>`,
 );
+// Orca selects the editor API by entry path, even if a panel uses the same page.
+await copyFile(`${dir}/index.html`, `${dir}/editor.html`);
 await Bun.write(`${dir}/worker.mjs`, await bundle("src/worker.ts", "node"));
 for (const name of ["LICENSE", "orca-plugin.json"]) await copyFile(name, `${dir}/${name}`);
 await Bun.write("dist/import.js", await bundle("scripts/import.ts", "bun"));

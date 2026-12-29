@@ -11,7 +11,7 @@
   "contributes": {
     "panels": [{ "id": "wrapped", "title": "Orca Wrapped", "icon": "activity", "entry": "index.html" }],
     "customEditors": [
-      { "id": "year", "title": "Orca Wrapped", "extensions": [".wrapped"], "entry": "index.html" }
+      { "id": "year", "title": "Orca Wrapped", "extensions": [".wrapped"], "entry": "editor.html" }
     ]
   },
   "capabilities": [{ "kind": "history:read" }, { "kind": "workspace:read" }],
