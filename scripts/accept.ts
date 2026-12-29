@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { chromium, type Page } from "playwright";
 
 import { sample } from "../src/demo";
+import { edge } from "../src/pen";
 import { Collection, type Report } from "../src/stats";
 
 type Word = { text: string; box: [number, number, number, number]; size: number };
@@ -186,7 +187,8 @@ async function checkArt(
 }
 // Controls sit outside the artwork, on screen and in one row each.
 async function checkChrome(page: Page, name: string) {
-  const faults = await page.evaluate(() => {
+  const inset = edge(page.viewportSize()?.width ?? 0);
+  const faults = await page.evaluate((inset) => {
     const found: string[] = [];
     if (document.documentElement.scrollWidth > innerWidth) found.push("horizontal overflow");
     if (document.querySelector("select")) found.push("select");
@@ -195,8 +197,9 @@ async function checkChrome(page: Page, name: string) {
       found.push("Japanese text");
     const art = document.querySelector("#art")?.getBoundingClientRect();
     for (const row of document.querySelectorAll("header,footer,aside"))
-      if (Number.parseFloat(getComputedStyle(row).paddingLeft) < Math.min(20, innerWidth / 16))
-        found.push(`tight ${row.localName}`);
+      for (const side of ["paddingLeft", "paddingRight"] as const)
+        if (Math.abs(Number.parseFloat(getComputedStyle(row)[side]) - inset) > 0.5)
+          found.push(`${row.localName} ${side} is not ${inset}`);
     for (const item of document.querySelectorAll<HTMLElement>("button,input,textarea,a,label")) {
       const box = item.getBoundingClientRect();
       if (!box.width) continue;
@@ -207,7 +210,7 @@ async function checkChrome(page: Page, name: string) {
         found.push(`cut label: ${item.id}`);
     }
     return found;
-  });
+  }, inset);
   assert.deepEqual(faults, [], `${name}: ${faults.join("; ")}`);
 }
 async function openFile(page: Page, data: unknown) {

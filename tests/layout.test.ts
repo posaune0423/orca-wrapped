@@ -88,6 +88,7 @@ test("the peak and its scale stay clear of the caption wherever the peak falls",
     [1024, 614],
     [1440, 746],
   ];
+  const base = sample().years[0];
   for (const [before, on] of [
     [1, 100],
     [1, 1],
@@ -99,7 +100,7 @@ test("the peak and its scale stay clear of the caption wherever the peak falls",
       days[day] = on;
       // An earlier, slightly lower crest can pass under the caption too.
       if (day > 60) days[30] = Math.floor((before + on) * 0.98);
-      const y = { ...sample().years[0], days, total: days.reduce((a, b) => a + b, 0) };
+      const y = { ...base, days, total: days.reduce((a, b) => a + b, 0) };
       const swell = scenesFor(y, true).find((s) => s.key === "swell");
       if (!swell) throw Error("Missing wave");
       for (const [width, height] of [...wide, [390, 513], [320, 320]]) {
@@ -111,14 +112,28 @@ test("the peak and its scale stay clear of the caption wherever the peak falls",
               down = Math.min(a.y, b.y) - Math.max(a.y - a.size * 0.72, b.y - b.size * 0.72);
             if (across > 0 && down > 0) throw Error(`${name}: ${a.text} / ${b.text}`);
           }
-        const caption = marks
-          .filter((m) => `${swell.title} ${swell.copy}`.includes(m.text))
-          .slice(-1)[0];
-        const under = lights.filter((l) => l.alpha && l.x < caption.right && l.y - l.r < caption.y);
+        // The caption is written line by line. Other labels can repeat parts of its text.
+        const first = marks.findIndex((m) => swell.title.startsWith(m.text)),
+          whole = `${swell.title} ${swell.copy}`;
+        let last = first + 1;
+        const lines = () => marks.slice(first, last);
+        while (
+          lines()
+            .map((m) => m.text)
+            .join(" ") !== whole &&
+          last < marks.length
+        )
+          last++;
+        const caption = lines();
+        expect(caption.map((m) => m.text).join(" "), name).toBe(whole);
+        const under = lights.filter(
+          (l) => l.alpha && caption.some((m) => l.x - l.r < m.right && l.y - l.r < m.y),
+        );
         expect(under.length, name).toBe(0);
       }
     }
-});
+  // A slow machine needs more than the default five seconds for this sweep.
+}, 30000);
 test("the calendar keeps one legible line per month at any artwork size", () => {
   const y = sample().years[0],
     days = scenesFor(y, false).find((s) => s.key === "days");
