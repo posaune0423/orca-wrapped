@@ -32,7 +32,9 @@ test("every light has a place and no light disappears at any artwork size", () =
         name = `${key} at ${width}x${height}`;
       const lost = lights.filter((l) => !(l.r > 0) || !Number.isFinite(l.x + l.y));
       expect(`${name}: ${lost.length}`).toBe(`${name}: 0`);
-      const outside = lights.filter((l) => l.alpha && (l.y < 0 || l.y > frame.h));
+      const outside = lights.filter(
+        (l) => l.alpha && (l.x - l.r < 0 || l.x + l.r > frame.w || l.y - l.r < 0 || l.y + l.r > frame.h),
+      );
       expect(`${name}: ${outside.length}`).toBe(`${name}: 0`);
     }
 });

@@ -38,7 +38,11 @@ export function total(
       const foot = options.stats ? stats[0].height + 70 * k : 0;
       const headY = frame.wide ? (top + bottom - foot - head.height) / 2 : bottom - foot - head.height;
       const area = frame.wide
-        ? { x: left + column + width * 0.29, y: (top + bottom) / 2 - 24, r: (bottom - top) / 2 }
+        ? {
+            x: left + column + width * 0.29,
+            y: (top + bottom) / 2 - 24,
+            r: Math.min(width * 0.25, (bottom - top) / 2),
+          }
         : {
             x: frame.w / 2,
             y: (top + headY) / 2 - 38,

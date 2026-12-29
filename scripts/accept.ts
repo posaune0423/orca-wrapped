@@ -588,8 +588,9 @@ try {
     ...widths.flatMap((width) => [story(width), states(width)]),
     resized(sizes.slice(0, half)),
     resized(sizes.slice(half)),
-    pause(),
   ]);
+  // Pause stops a reveal partway by the clock, so it runs without the other pages.
+  runs.push(...(await Promise.allSettled([pause()])));
   // Report every failing run, not only the first.
   const failed = runs.flatMap((run) => (run.status === "rejected" ? [run.reason] : []));
   for (const error of failed) console.error(error instanceof Error ? error.message : error);
