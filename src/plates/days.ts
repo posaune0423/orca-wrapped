@@ -100,14 +100,40 @@ export function swell(year: number, days: number[], one: string, head: Head): Pl
       const { values, peak } = rolling(days);
       const words = pen.column(head(pen), frame.wide ? width * 0.62 : width);
       const base = bottom - 52 * k;
-      const ceiling = top + words.height + 210 * k;
-      const height = Math.max(
-        200,
-        base - (frame.wide && peak.end / days.length > 0.6 ? top + 215 * k : ceiling),
-      );
       // The ring around a peak on the first or last day stays in line with the text.
       const ring = 16 * k,
         x = (day: number) => left + ring + ((day + 0.5) * (width - 2 * ring)) / days.length;
+      const px = x(peak.end),
+        side = px > frame.w * 0.62 ? "right" : px < frame.w * 0.38 ? "left" : "center",
+        tx =
+          side === "right"
+            ? Math.min(px + 14, pen.right)
+            : side === "left"
+              ? Math.max(px - 14, left)
+              : px;
+      const label = { text: count(peak.value, one), size: 48 * k, weight: 750 },
+        dates = { ...small(pen), text: rangeName(year, peak.start, peak.end) };
+      const lines = scaleFor(peak.value),
+        away = px < frame.w / 2 ? pen.right : left;
+      // With a late peak, landscape art can raise the wave beside the caption. That needs the peak
+      // label, the scale and every crest under the caption to stay clear of it.
+      const raised = top + 215 * k;
+      const beside = () => {
+        const wide = Math.max(pen.measure(label.text, label), pen.measure(dates.text, dates)),
+          start = side === "right" ? tx - wide : side === "left" ? tx : tx - wide / 2,
+          edge = left + words.width + 24 * k,
+          at = (v: number) => base - ((base - raised) * v) / peak.value;
+        const under = Math.max(0, ...values.filter((_, d) => x(d) < edge));
+        const highest = Math.min(
+          at(under),
+          at(lines[lines.length - 1]) - 40 * k,
+          start < edge ? raised - 158 * k : base,
+        );
+        return highest > top + words.height + 24 * k;
+      };
+      const crest =
+        frame.wide && peak.end / days.length > 0.6 && beside() ? raised : top + words.height + 210 * k;
+      const height = Math.max(200, base - crest);
       const y = (v: number) => base - (height * v) / peak.value;
       const contours = Array.from({ length: 15 }, (_, i) => {
         const depth = i / 15;
@@ -134,13 +160,7 @@ export function swell(year: number, days: number[], one: string, head: Head): Pl
           });
         }
       });
-      const px = x(peak.end),
-        py = y(peak.value);
-      const side = px > frame.w * 0.62 ? "right" : px < frame.w * 0.38 ? "left" : "center";
-      const tx =
-        side === "right" ? Math.min(px + 14, pen.right) : side === "left" ? Math.max(px - 14, left) : px;
-      const lines = scaleFor(peak.value),
-        away = px < frame.w / 2 ? pen.right : left;
+      const py = y(peak.value);
       return {
         lights: settle(lights, n),
         words(beat) {
@@ -197,17 +217,8 @@ export function swell(year: number, days: number[], one: string, head: Head): Pl
           );
           pen.dot(px, py, 13 * k, ground.bg, a);
           pen.dot(px, py, 13 * k, ground.ink, a, 5 * k);
-          pen.text(count(peak.value, one), tx, py - 118 * k, {
-            size: 48 * k,
-            weight: 750,
-            align: side,
-            alpha: a,
-          });
-          pen.text(rangeName(year, peak.start, peak.end), tx, py - 78 * k, {
-            ...small(pen),
-            align: side,
-            alpha: a,
-          });
+          pen.text(label.text, tx, py - 118 * k, { ...label, align: side, alpha: a });
+          pen.text(dates.text, tx, py - 78 * k, { ...dates, align: side, alpha: a });
         },
       };
     },

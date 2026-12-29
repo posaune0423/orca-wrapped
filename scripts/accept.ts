@@ -327,6 +327,15 @@ async function story(width: number) {
   console.log(width, "story passed");
 }
 
+const fitted = (page: Page) =>
+  page.waitForFunction(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("#art canvas");
+    return (
+      canvas &&
+      Math.abs(canvas.width - canvas.clientWidth * devicePixelRatio) <= 1 &&
+      Math.abs(canvas.height - canvas.clientHeight * devicePixelRatio) <= 1
+    );
+  });
 async function resized(list: number[][]) {
   const { page, problems } = await open(390);
   await page.click("#demo");
@@ -334,14 +343,7 @@ async function resized(list: number[][]) {
   for (const [width, height] of list) {
     await page.setViewportSize({ width, height });
     if ((await sceneOf(page)) === "share") await page.click("#next");
-    await page.waitForFunction(() => {
-      const canvas = document.querySelector<HTMLCanvasElement>("#art canvas");
-      return (
-        canvas &&
-        Math.abs(canvas.width - canvas.clientWidth * devicePixelRatio) <= 1 &&
-        Math.abs(canvas.height - canvas.clientHeight * devicePixelRatio) <= 1
-      );
-    });
+    await fitted(page);
     assert.deepEqual(await walk(page, `demo at ${width}x${height}`, true), chapters);
   }
   assert.deepEqual(problems, []);
@@ -446,6 +448,40 @@ function crowded() {
   y.commits = 12345;
   y.prs = 0;
   return report;
+}
+// One session, then a hundred on the next day, so the peak can be put on any date.
+function peakOn(month: number, day: number) {
+  const c = new Collection();
+  for (let i = 0; i < 101; i++)
+    c.add({ date: new Date(2026, month, i ? day : day - 1, 12), session: `s${i}` });
+  return c.report("history");
+}
+// The caption wraps in the narrowest landscape art, right where a raised peak label can reach it.
+async function peaks(months: number[]) {
+  const { page, problems } = await open(390);
+  for (const month of months) {
+    await openFile(page, peakOn(month, 7 + month));
+    await page.locator(".playing").waitFor();
+    await page.click("#next");
+    for (const [width, height] of [
+      [390, 844],
+      [700, 700],
+      [740, 740],
+      [768, 780],
+      [800, 780],
+      [860, 780],
+      [960, 780],
+      [1024, 600],
+      [1440, 900],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await fitted(page);
+      assert.equal(await sceneOf(page), "swell");
+      await checkArt(page, `peak in month ${month + 1} at ${width}x${height}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
 }
 function everyDay() {
   const report = sample(),
@@ -618,6 +654,8 @@ try {
     ...widths.flatMap((width) => [story(width), states(width)]),
     resized(sizes.slice(0, half)),
     resized(sizes.slice(half)),
+    peaks([0, 2, 4, 6, 8, 10]),
+    peaks([1, 3, 5, 7, 9, 11]),
   ]);
   // Pause stops a reveal partway by the clock, so it runs without the other pages.
   runs.push(...(await Promise.allSettled([pause()])));
@@ -625,6 +663,7 @@ try {
   const failed = runs.flatMap((run) => (run.status === "rejected" ? [run.reason] : []));
   for (const error of failed) console.error(error instanceof Error ? error.message : error);
   assert.equal(failed.length, 0, `${failed.length} runs failed`);
+  console.log("Peaks in every month passed");
   console.log(sizes.map((size) => size.join("x")).join(", "), "passed");
 } finally {
   await browser.close();

@@ -76,6 +76,49 @@ test("lights stay out of the margin while they move", () => {
       expect(least, `${key} at ${width}x${height}`).toBeGreaterThan(frame.side - 6);
     }
 });
+test("the peak and its scale stay clear of the caption wherever the peak falls", () => {
+  const wide = [
+    [700, 560],
+    [740, 600],
+    [768, 626],
+    [800, 626],
+    [860, 626],
+    [900, 700],
+    [1024, 446],
+    [1024, 614],
+    [1440, 746],
+  ];
+  for (const [before, on] of [
+    [1, 100],
+    [1, 1],
+    [40000, 40000],
+  ])
+    for (let day = 1; day < 365; day += 2) {
+      const days = new Array<number>(365).fill(0);
+      days[day - 1] = before;
+      days[day] = on;
+      // An earlier, slightly lower crest can pass under the caption too.
+      if (day > 60) days[30] = Math.floor((before + on) * 0.98);
+      const y = { ...sample().years[0], days, total: days.reduce((a, b) => a + b, 0) };
+      const swell = scenesFor(y, true).find((s) => s.key === "swell");
+      if (!swell) throw Error("Missing wave");
+      for (const [width, height] of [...wide, [390, 513], [320, 320]]) {
+        const { marks, lights } = render(swell.plate, y.total, width, height),
+          name = `day ${day} at ${width}x${height}`;
+        for (const [i, a] of marks.entries())
+          for (const b of marks.slice(i + 1)) {
+            const across = Math.min(a.right, b.right) - Math.max(a.left, b.left),
+              down = Math.min(a.y, b.y) - Math.max(a.y - a.size * 0.72, b.y - b.size * 0.72);
+            if (across > 0 && down > 0) throw Error(`${name}: ${a.text} / ${b.text}`);
+          }
+        const caption = marks
+          .filter((m) => `${swell.title} ${swell.copy}`.includes(m.text))
+          .slice(-1)[0];
+        const under = lights.filter((l) => l.alpha && l.x < caption.right && l.y - l.r < caption.y);
+        expect(under.length, name).toBe(0);
+      }
+    }
+});
 test("the calendar keeps one legible line per month at any artwork size", () => {
   const y = sample().years[0],
     days = scenesFor(y, false).find((s) => s.key === "days");

@@ -3,6 +3,7 @@
 ## 0.3.1 (2026-12-29)
 
 - Give every chart the same side margin as the text, from 20 px in a narrow panel to 48 px or more on a desktop. The 14-day wave no longer touches the edges in the panel, the editor or exports, and a peak on the first or last day of the year is fully visible.
+- Keep the label of a peak late in the year clear of the caption beside the 14-day wave.
 - Keep captions clear of the bottom edge in short windows, and keep moving lights out of the margins.
 - Line up the controls and the share screen with the artwork.
 

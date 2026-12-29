@@ -207,6 +207,7 @@ export class Pen {
     const height = y;
     return {
       height,
+      width: Math.max(0, ...lines.map((line) => this.measure(line.text, line.style))),
       draw: (x: number, top: number, beat: number) => {
         for (const line of lines)
           this.text(line.text, x, top + line.y, {
