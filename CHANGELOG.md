@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-29)
 
 - Preview, scrub and save a silent 12-second MP4 or looping GIF locally. Keep the PNG option, copy a caption, open an X draft or use file sharing on supported devices.
 - Start with aggregate counts. Opt into daily tiles, recognized model rankings, activity mix, estimated chat span, authored commits and opened PRs. Keep arbitrary labels and prompt text private.
