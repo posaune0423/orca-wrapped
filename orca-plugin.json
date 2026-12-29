@@ -2,10 +2,10 @@
   "manifestVersion": 2,
   "id": "wrapped",
   "name": "Orca Wrapped",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "engines": { "orca": ">=1.4.324" },
-  "description": "ローカルの記録から、Orcaで過ごした1年を振り返る。",
+  "description": "Explore your coding year from local records. An independent community plugin for Orca.",
   "execution": "trusted-worker",
   "pluginApi": 1,
   "contributes": {

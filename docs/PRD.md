@@ -1,12 +1,12 @@
-# Orca Wrapped v0.1
+# Orca Wrapped
 
-Orcaで何を積み重ねたか、1年ずつ自分のペースで振り返る。本人だけが見る物語と、外に出せる数字を分ける。
+Turn the records that remain on a person's computer into an interactive recap for one local calendar year at a time.
 
-1. ローカルの読み取り専用ヘルパーがOrca CLIのワークツリー一覧とプロバイダー履歴を照合する。ユーザーの入力だけを数え、ツール、指示の注入、委任、自動実行を除く。未確認の履歴は使わない。原文を保存、送信、表示しない。
-2. 年と日付は集計した端末の現地時間。選択年の入力数、活動日、最長連続日、時間帯、30分超の空白で区切る同一セッションの最長推定時間を示す。時間のない履歴は年に混ぜない。
-3. モデルを入力回数で順位付けし、月別の首位と入れ替わり、依頼の種類と定型表現、リポジトリ別の回数を示す。任意のGitとGitHubの記録は作者を照合し、同じコミットとPRを1度だけ数える。
-4. 手動送りを基本とし、自動再生、停止、戻る、リプレイ、キーボード、スワイプに対応する。空、少量、大量、オフライン、動きを減らす設定でも読める。
-5. 共有カードは数値の許可リストからプレビューとPNGを作る。コピーとXの下書きは個別の操作でのみ実行する。プロンプト、名前、パス、リポジトリ、IDは共有しない。投稿しない。
-6. Orcaの隔離したプロファイルで配布物を検証し、1440pxと390pxで合成データのストーリーとPNGを確認する。実際の履歴はテスト成果物に使わない。
+1. Open with session starts in registered local workspaces. An optional read-only helper associates Orca-linked provider records with local worktrees. It filters known tool, automated and injected messages. Keep input text, identifiers, paths and titles out of reports and the panel.
+2. Count active days, median activity, peak days, streaks and hourly distribution. In imported reports, split a conversation at gaps over 30 minutes and label the longest elapsed span as an estimate.
+3. Compare known models by prompt count, mark clear changes of monthly leader, and show request categories, fixed phrases and project labels privately. Match optional commits and pull requests by author and deduplicate them.
+4. Use English by default with an in-panel Japanese option. Allow manual navigation, autoplay, pause, replay, keyboard, swipe and reduced motion. Keep sparse or unavailable data distinct from zero.
+5. Preview the actual PNG and text. Include only the year, total, active days, longest streak and fixed labels including demo and coverage warnings. Require separate actions to save, copy or open an X draft. Never post.
+6. Verify the packaged plugin with synthetic histories in a disposable Orca runtime and inspect the player at 390px and 1440px. Keep personal data out of all test artifacts.
 
-集計対象は残っている記録のみ。年全体の完全性、作業時間の実測、個人の生産性の推定は提供しない。
+Available records cannot establish a complete year, working hours, costs or productivity.

@@ -104,11 +104,20 @@ try {
   assert.deepEqual(request.result.result.years, []);
   const emptyRun = spawnSync(process.execPath, ["import.js"], { env, cwd: root, encoding: "utf8" });
   assert.equal(emptyRun.status, 0);
+  assert.match(emptyRun.stdout, /No matching history/);
   assert(!(await Bun.file(`${root}/year.wrapped`).exists()));
   const project = call("repo", "add", "--path", workspace);
   assert(project.ok, project.error?.code);
   const helper = spawnSync(process.execPath, ["import.js"], { env, cwd: root, encoding: "utf8" });
   assert.equal(helper.status, 0, "helper failed");
+  assert.match(helper.stdout, /Report saved/);
+  const existing = spawnSync(process.execPath, ["import.js", "--lang", "ja"], {
+    env,
+    cwd: root,
+    encoding: "utf8",
+  });
+  assert.equal(existing.status, 1);
+  assert.match(existing.stderr, /既にあります/);
   const aggregate = await Bun.file(`${root}/year.wrapped`).json();
   assert.equal(aggregate.years[0]?.total, 1);
   assert.deepEqual(aggregate.years[0].models, [["demo-model", 1]]);

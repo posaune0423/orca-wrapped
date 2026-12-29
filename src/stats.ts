@@ -24,13 +24,26 @@ export type Report = {
 };
 export type Input = { date: Date; session: string; model?: string; repo?: string; text?: string };
 const categories = [
-  ["レビュー", /レビュー|review|査読/i],
-  ["テスト", /テスト|test|検証|確認して/i],
-  ["修正", /直し|修正|不具合|\bfix|バグ|エラー/i],
-  ["調査", /調べ|調査|原因|なぜ|教えて|説明|investigate|explain/i],
-  ["設計", /設計|方針|計画|design|\bplan/i],
-  ["文書", /翻訳|要約|ドキュメント|readme|document/i],
-  ["実装", /追加|実装|作っ|作成|build|implement|create/i],
+  ["Review", /レビュー|査読|\breview(?:s|ing|ed)?\b/i],
+  ["Refactor", /リファクタ|整理して|\brefactor(?:s|ed|ing)?\b/i],
+  ["Test", /テスト|検証|確認して|\b(?:tests?|testing|tested|specs?|verify|validate)\b/i],
+  [
+    "Docs",
+    /翻訳|要約|ドキュメント|文書|仕様書|\b(?:readme|docs?|documentation|document|translate|summarize)\b/i,
+  ],
+  [
+    "Debug",
+    /直し|直して|修正|不具合|バグ|エラー|\b(?:fix(?:es|ed|ing)?|debug(?:ging)?|bug|error|troubleshoot)\b/i,
+  ],
+  [
+    "Ops",
+    /運用|デプロイ|リリース|監視|インフラ|\b(?:ops|deploy(?:ment|ing|ed)?|release|ci|cd|infra|monitoring|rollback)\b/i,
+  ],
+  [
+    "Research",
+    /調べ|調査|原因|なぜ|教えて|説明|設計|方針|計画|\b(?:research|investigate|explain|design|plan|compare|why)\b/i,
+  ],
+  ["Build", /追加|実装|作っ|作成|\b(?:add|build|implement|create|develop|make)\b/i],
 ] as const;
 const phrases = [
   ["〜してほしい", /してほしい|して欲しい/],
@@ -60,15 +73,20 @@ export function dayIndex(date: Date) {
     86400000
   );
 }
-export function streak(days: number[]) {
+export function longestRun(days: number[]) {
   let best = 0,
+    end = 0,
     run = 0;
-  for (const n of days) {
+  for (const [index, n] of days.entries()) {
     run = n ? run + 1 : 0;
-    best = Math.max(best, run);
+    if (run > best) {
+      best = run;
+      end = index;
+    }
   }
-  return best;
+  return { length: best, start: end - best + 1, end };
 }
+export const streak = (days: number[]) => longestRun(days).length;
 export const idle = 30;
 export class Bucket {
   days: number[];
@@ -91,7 +109,7 @@ export class Bucket {
     if (!text) return;
     bump(this.models, model);
     bump(this.months[date.getMonth()], model);
-    bump(this.categories, categories.find(([, pattern]) => pattern.test(text))?.[0] ?? "その他");
+    bump(this.categories, categories.find(([, pattern]) => pattern.test(text))?.[0] ?? "Other");
     bump(this.phrases, phrases.find(([, pattern]) => pattern.test(text))?.[0]);
     const times = this.sessions.get(session) ?? [];
     times.push(date.getTime());

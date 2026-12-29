@@ -77,7 +77,7 @@ test("automatic discovery, provider turns, staff and bot exclusions and authorsh
             ["gpt-5", 1],
             ["opus", 1],
           ],
-          categories: [["修正", 2]],
+          categories: [["Debug", 2]],
           phrases: [["〜してください", 2]],
           longest: null,
           prs: null,
@@ -275,7 +275,7 @@ test("Codex keeps steering outside skill and notification blocks; Claude counts 
     writeFileSync(join(dir, "b.jsonl"), commands.map((r) => JSON.stringify(r)).join("\n"));
     const y = (await new Importer(new Map([[cwd, "reef"]])).scan([dir])).years[0];
     expect(y.total).toBe(4);
-    expect(Object.fromEntries(y.categories)).toEqual({ 修正: 2, テスト: 1, 調査: 1 });
+    expect(Object.fromEntries(y.categories)).toEqual({ Debug: 2, Test: 1, Research: 1 });
     expect(Object.fromEntries(y.models)).toEqual({ "gpt-5": 3, opus: 1 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
