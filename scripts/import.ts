@@ -5,7 +5,6 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { words } from "../src/language";
 import { schema } from "../src/report";
 import { Collection, dispatch, type Input, injected, projectLabels, type Report } from "../src/stats";
 
@@ -266,13 +265,13 @@ export function attach(report: Report, options: Extra) {
   }
 }
 if (import.meta.main) {
-  let tr = words("en");
-  let issue = "Check --lang en or --lang ja and use --out year.wrapped for the output file.";
+  let issue = "Use --out year.wrapped for the output file.";
   try {
     const { values } = parseArgs({
       args: Bun.argv.slice(2),
       options: {
-        lang: { type: "string", default: "en" },
+        // Accepted so that commands from older guides still run. Output is always English.
+        lang: { type: "string" },
         out: { type: "string", default: "year.wrapped" },
         git: { type: "string", multiple: true },
         email: { type: "string" },
@@ -280,51 +279,28 @@ if (import.meta.main) {
         login: { type: "string" },
       },
     });
-    if (values.lang !== "ja" && values.lang !== "en") throw Error();
-    tr = words(values.lang);
-    issue = tr(issue, "出力名は--out year.wrappedの形式で指定してください。");
     if (!values.out.endsWith(".wrapped")) throw Error();
-    issue = tr(
-      "Start Orca Desktop and check the orca CLI and local worktrees.",
-      "Orca Desktopを起動し、orcaコマンドとローカルの作業場所を確認してください。",
-    );
+    issue = "Start Orca Desktop and check the orca CLI and local worktrees.";
     const { scope, truncated } = workspaces();
     const importer = new Importer(scope);
     importer.truncated = truncated;
-    issue = tr(
-      "Check read access to your history folders.",
-      "履歴フォルダの読み取り権限を確認してください。",
-    );
+    issue = "Check read access to your history folders.";
     const report = await importer.scan(sources());
-    issue = tr(
-      "Check the inputs. Pair --git with --email and --prs with --login.",
-      "Gitは--gitと--email、PRは--prsと--loginを組み合わせ、入力元を確認してください。",
-    );
+    issue = "Check the inputs. Pair --git with --email and --prs with --login.";
     attach(report, values);
     if (!report.years.length) {
       console.log(
-        tr(
-          `No matching history. Undated: ${report.undated}. Unreadable: ${report.skipped}. Check worktrees and history retention. No file created.`,
-          `対象の履歴がありません。日時不明${report.undated}件、読み取り不可${report.skipped}件。Orcaの登録先と履歴の保存設定を確認してください。ファイルは作成していません。`,
-        ),
+        `No matching history. Undated: ${report.undated}. Unreadable: ${report.skipped}. Check worktrees and history retention. No file created.`,
       );
       process.exit(0);
     }
-    issue = tr(
-      "Cannot write the report. Check permissions and choose a new name with --out.",
-      "保存場所と権限を確認し、--outで新しい名前を指定してください。",
-    );
+    issue = "Cannot write the report. Check permissions and choose a new name with --out.";
     writeFileSync(values.out, JSON.stringify(schema.parse(report)), { flag: "wx", mode: 0o600 });
-    console.log(
-      tr("Report saved. Open the .wrapped file in Orca.", "集計完了。Orcaで.wrappedを開いてください。"),
-    );
+    console.log("Report saved. Open the .wrapped file in Orca.");
   } catch (error) {
     console.error(
       error instanceof Error && "code" in error && error.code === "EEXIST"
-        ? tr(
-            "File already exists. Choose another name with --out another.wrapped.",
-            "ファイルは既にあります。--out another.wrappedのように別名で保存してください。",
-          )
+        ? "File already exists. Choose another name with --out another.wrapped."
         : issue,
     );
     process.exitCode = 1;

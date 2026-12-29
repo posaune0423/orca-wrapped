@@ -4,15 +4,15 @@
 
 When did your favorite model change? What did you ask for most? **Orca Wrapped** turns local activity into a story you can explore, then renders a silent 12-second recap on your device.
 
-An independent community plugin for [Orca Desktop](https://orca.dev/docs). English by default, with Japanese available in the header.
+An independent community plugin for [Orca Desktop](https://orca.dev/docs).
 
 <p align="center">
-  <img src="docs/demo/start.png" width="31%" alt="Demo year with 2,891 prompts and a cyan wave">
-  <img src="docs/demo/streak.png" width="31%" alt="Nine-day streak and calendar of daily prompt counts">
-  <img src="docs/demo/months.png" width="31%" alt="The monthly model leader switches from Opus 4.6 to GPT-5.4 in June">
+  <img src="docs/demo/total.png" width="31%" alt="2,479 lights in one disc, one for each prompt in the demo year">
+  <img src="docs/demo/swell.png" width="31%" alt="A wave of prompts through the year, with its crest labeled 318 prompts, Oct 10 to 23">
+  <img src="docs/demo/days.png" width="31%" alt="A calendar with one row per month and a peak of 42 prompts on Oct 22">
 </p>
 
-In the demo, the busiest days reached 22 prompts against a median of 12. The streak lasted nine days. In June, GPT-5.4 took the lead from Opus 4.6. [See the activity mix](docs/demo/mix.png) or [open the exported card](docs/demo/poster.png). All examples use synthetic data.
+One light stands for one prompt. The same lights regroup into the shape of your year, its calendar, your [busiest hours](docs/demo/hours.png) and the [running total of each model](docs/demo/models.png). Very large years state how many prompts one light covers. All examples use synthetic data.
 
 | Start with | What you get |
 | --- | --- |
@@ -55,19 +55,19 @@ orca plugin open local.wrapped --panel wrapped
 
 ### Try the demo
 
-Choose **WRAPPED → Try demo**. On the empty screen, choose **Try demo** directly. To skip installation and history access, open `wrapped/index.html` in your browser from the built or extracted folder.
+Choose **Try demo** on the first screen. If your own story is playing, select **Home** or **All years** below the artwork first. To skip installation and history access, open `wrapped/index.html` in your browser from the built or extracted folder.
 
-Switch years at the top. Use the arrow keys, swipe or select **Next**. Pick a calendar cell to inspect a day. **▶** starts autoplay, **Ⅱ** pauses it and **Replay** starts over. The language menu changes the current scene and its share preview. Each new panel starts in English.
+With more than one year, choose one on the first screen. **Back** on the first scene or **All years** below the artwork returns to that list. Use the arrow keys, swipe or select **Next**. On the calendar, pick a day or move the slider to read its count. **Play** advances through the scenes on its own and **Pause** stops it.
 
 ## Import a year
 
-With Orca running, use Bun in the folder containing `import.js` (the extracted folder or `dist/`). No manual transcript export is needed. For Japanese CLI messages, add `--lang ja`.
+With Orca running, use Bun in the folder containing `import.js` (the extracted folder or `dist/`). No manual transcript export is needed.
 
 ```sh
 bun import.js
 ```
 
-Choose **WRAPPED → Open .wrapped** and select `year.wrapped`, or open it directly in Orca. The importer groups all matching years by local date. Pick a year in the panel. It never overwrites an existing report. To refresh, use `bun import.js --out updated.wrapped`.
+Choose **Open .wrapped** on the first screen and select `year.wrapped`, or open it directly in Orca. The importer groups all matching years by local date. It never overwrites an existing report. To refresh, use `bun import.js --out updated.wrapped`.
 
 ### Add your commits and pull requests
 
@@ -94,20 +94,20 @@ bun import.js --out review.wrapped \
 
 **Activity mix.** English and Japanese keywords assign one category per prompt. The first matching rule wins, in this order — Review, Refactor, Test, Docs, Debug, Ops, Research, Build. Other covers unmatched prompts. These are guesses about requests. A test request does not prove a test ran. Version 1 reports keep their original counts, including the legacy Design category. Run the importer again to use the new rules.
 
-**Comparisons.** The median includes only dates with recorded activity. A tied peak shows the number of days that reached it. A model change needs two adjacent months with different outright leaders. Only the first such change is featured. See the [design notes and sources](docs/DESIGN.md).
+**Comparisons.** The wave shows a running count of the last 14 days, and its crest is the highest such count. Model lines add up month by month. The change of leader compares single months. The median includes only dates with recorded activity. A tied peak shows the number of days that reached it. A model change needs two adjacent months with different outright leaders. Only the first such change is featured. See the [design notes and sources](docs/DESIGN.md).
 
-Check the footer for the time zone, missing dates, skipped records and **Retrieval limit reached**. Blank days have no record. A selected year may be incomplete.
+Check the footer for the time zone, missing dates, skipped records and **Retrieval limit reached**. A small speck on the calendar means no record. A selected year may be incomplete.
 
 ## Sharing
 
 <p align="center">
-  <img src="docs/demo/recap.gif" width="320" alt="12-second synthetic recap with the activity calendar, model race, request mix, streak, commits and PRs">
+  <img src="docs/demo/recap.gif" width="320" alt="12-second synthetic recap in which the same lights form a wave, a calendar, model lines, a request mix and commits">
 </p>
 
 [Share screen](docs/demo/share.png) · [Static PNG](docs/demo/poster.png) · This demo enables all three optional groups. All data is synthetic.
 
 1. Select **Share** on any story screen. Choose **MP4** (864×1080 H.264, 24 fps), **GIF** (480×600, looping at 10 fps) or **PNG** (1080×1350). If the host lacks H.264 encoding, GIF is selected. Play, pause or scrub the preview. Reduced motion starts paused.
-2. The default animation, PNG and caption use the year, total, active days and longest streak, plus fixed source, demo and coverage labels. Each tile represents one active day without dates. For a film, you can opt into daily activity, recognized models with activity mix and estimated chat span, or commit and PR counts. Check the preview. The film groups known aliases before ranking up to three named models. **Other models combined** totals all remaining recorded model counts, including unknown IDs. It never competes for first place. When monthly counts are incomplete the film shows annual bars. Missing model data stays uncounted.
+2. The default animation, PNG and caption use the year, total, active days and longest streak, plus fixed source, demo and coverage labels. Each dot represents one active day without dates. For a film, you can opt into daily activity, recognized models with activity mix and estimated chat span, or commit and PR counts. Check the preview. The film groups known aliases before ranking up to three named models. **Other models combined** totals all remaining recorded model counts, including unknown IDs. It never competes for first place. When monthly counts are incomplete the film shows annual bars. Hours, projects and phrases stay in the story and are never exported. Missing model data stays uncounted.
 3. Choose **Create MP4** or **Create GIF**, then **Save**. Cancel or retry locally. PNG is ready to save when selected. **Share file** appears when your device supports sharing that file.
 4. **Copy caption** copies the text. **Draft on X** sends only the caption to X when clicked. Attach the saved file yourself and review it before posting. Wrapped never uploads the file or posts for you.
 
@@ -124,4 +124,4 @@ Keep reports and private screenshots local. Project names, paths, time zones, cu
 
 The Orca app icon identifies the host application. Copyright © 2026 Lovecast Inc. [Source and license](docs/DESIGN.md#orca-app-icon). This project has no endorsement from Orca or Stably AI.
 
-[Build and verification](docs/OPERATIONS.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · Includes [Zod](https://github.com/colinhacks/zod), [gifenc](https://github.com/mattdesl/gifenc) and [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) under MIT.
+[Build and verification](docs/OPERATIONS.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · Includes [Zod](https://github.com/colinhacks/zod), [gifenc](https://github.com/mattdesl/gifenc) and [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) under MIT, and the [Archivo](https://github.com/Omnibus-Type/Archivo) typeface under the SIL Open Font License 1.1.

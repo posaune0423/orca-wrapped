@@ -1,8 +1,8 @@
-import { GIFEncoder, applyPalette, quantize } from "gifenc";
-import { Muxer, ArrayBufferTarget } from "mp4-muxer";
-import { draw, duration } from "./film";
+import { applyPalette, GIFEncoder, quantize } from "gifenc";
+import { ArrayBufferTarget, Muxer } from "mp4-muxer";
+import { duration, screen } from "./film";
 import type { Recap } from "./recap";
-import type { Language } from "./language";
+import { loadType } from "./stage";
 
 export class GifSizeError extends Error {}
 export type Format = "mp4" | "gif" | "png";
@@ -11,7 +11,7 @@ const video: VideoEncoderConfig = {
   width: 864,
   height: 1080,
   framerate: 24,
-  bitrate: 4_000_000,
+  bitrate: 6_000_000,
   latencyMode: "quality",
   avc: { format: "avc" },
 };
@@ -25,7 +25,6 @@ export async function supportsVideo() {
 
 export async function encode(
   film: Recap,
-  lang: Language,
   logo: HTMLImageElement,
   format: Format,
   signal: AbortSignal,
@@ -37,10 +36,11 @@ export async function encode(
   const { width, height } = canvas;
   const ctx = canvas.getContext("2d", { willReadFrequently: format === "gif" });
   if (!ctx) throw Error("Canvas unavailable");
-  await logo.decode();
+  await Promise.all([logo.decode(), loadType()]);
   signal.throwIfAborted();
+  const draw = screen(canvas, film, logo);
   if (format === "png") {
-    draw(canvas, film, lang, logo, duration);
+    draw(duration);
     return new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((b) => (b ? resolve(b) : reject(Error("PNG unavailable")))),
     );
@@ -58,6 +58,8 @@ export async function encode(
       : undefined;
   let error: unknown;
   let written = 0;
+  let shown: Uint32Array | undefined;
+  let palette: number[][] | undefined;
   const encoder = mux
     ? new VideoEncoder({
         output: (chunk, meta) => {
@@ -83,15 +85,26 @@ export async function encode(
     for (let i = 0; i < frames; i++) {
       signal.throwIfAborted();
       if (error) throw error;
-      draw(canvas, film, lang, logo, i / fps);
+      draw(i / fps);
       if (gif) {
-        const { data } = ctx.getImageData(0, 0, width, height);
-        const palette = quantize(data, 64);
-        gif.writeFrame(applyPalette(data, palette), width, height, {
-          palette,
+        const pixels = ctx.getImageData(0, 0, width, height);
+        const colors = new Uint32Array(pixels.data.buffer);
+        const still = shown?.every((color, at) => color === colors[at]);
+        if (!still || !palette) palette = quantize(pixels.data, 63);
+        const frame = still ? new Uint8Array(colors.length) : applyPalette(pixels.data, palette);
+        // Leave out pixels that did not change. A held scene then costs almost nothing.
+        const clear = palette.length;
+        if (shown)
+          for (let at = 0; at < colors.length; at++) if (shown[at] === colors[at]) frame[at] = clear;
+        gif.writeFrame(frame, width, height, {
+          palette: [...palette, [0, 0, 0]],
           delay: 1000 / fps,
           repeat: 0,
+          transparent: Boolean(shown),
+          transparentIndex: clear,
+          dispose: 1,
         });
+        shown = colors;
       } else if (encoder) {
         const frame = new VideoFrame(canvas, { timestamp: time(i), duration: time(i + 1) - time(i) });
         try {

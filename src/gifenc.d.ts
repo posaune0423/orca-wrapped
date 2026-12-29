@@ -4,7 +4,14 @@ declare module "gifenc" {
       pixels: Uint8Array,
       width: number,
       height: number,
-      options: { palette?: number[][]; delay: number; repeat: number },
+      options: {
+        palette?: number[][];
+        delay: number;
+        repeat: number;
+        transparent?: boolean;
+        transparentIndex?: number;
+        dispose?: number;
+      },
     ): void;
     finish(): void;
     bytes(): Uint8Array<ArrayBuffer>;

@@ -1,6 +1,5 @@
-import { GifSizeError, encode, supportsVideo, type Format } from "./encode";
-import { draw, duration } from "./film";
-import { words, type Language } from "./language";
+import { encode, type Format, GifSizeError, supportsVideo } from "./encode";
+import { duration, screen } from "./film";
 import { recap } from "./recap";
 import { caption, intent } from "./share";
 import type { Report, Year } from "./stats";
@@ -10,32 +9,31 @@ export function studio(
   y: Year,
   report: Report,
   demo: boolean,
-  lang: Language,
   logo: HTMLImageElement,
 ) {
-  const tr = words(lang);
   const byId = <T extends HTMLElement = HTMLButtonElement>(id: string) =>
     root.querySelector(`#${id}`) as T;
-  const canvas = root.querySelector("canvas") as HTMLCanvasElement;
-  const controls = root.querySelector(".controls") as HTMLElement;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let film = recap(y, report, demo);
   const choices = recap(y, report, demo, { insights: true, git: true });
-  const captionText = caption(film.card, lang);
-  function option(key: string, name: string) {
-    return `<label><input type="checkbox" id="${key}">${name}</label>`;
-  }
-  controls.innerHTML = `
- <div class="formats" role="group" aria-label="${tr("File format", "形式")}">
+  const captionText = caption(film.card);
+  const option = (key: string, name: string, detail: string) =>
+    `<label><input type="checkbox" id="${key}"><span><b>${name}</b> ${detail}</span></label>`;
+  root.innerHTML = `<div class="preview"><canvas width="1080" height="1350" role="img" aria-label="Recap preview"></canvas>
+ <div class="transport"><button id="preview"></button><input id="seek" aria-label="Preview time" type="range" min="0" max="${duration}" step="0.01"><span id="time"></span></div></div>
+ <div class="controls"><h1>Your year in ${duration} seconds</h1><p class="about">Shares your total, active days and longest streak. Add more only if you want to.</p>
+ <div class="formats" role="group" aria-label="File format">
  <button id="mp4" disabled>MP4</button><button id="gif">GIF</button><button id="png">PNG</button></div>
- <div class="extras">${option("calendar", tr("Daily counts", "日別の回数"))}
- ${choices.prs !== undefined || choices.commits !== undefined ? option("git", tr("Commits & PRs", "コミットとPR")) : ""}
- ${choices.models || choices.otherModels || choices.mix || choices.span ? option("insights", tr("Models, activity & chat span", "モデル・依頼の内訳・会話時間")) : ""}</div>
- <div class="actions"><button id="create"></button><button id="download" hidden></button><button id="send" hidden>${tr("Share file", "ファイルを共有")}</button><button id="cancel" hidden>${tr("Cancel", "中止")}</button></div>
+ <div class="extras">${option("calendar", "Daily activity", "Dates and counts")}
+ ${choices.models || choices.otherModels || choices.mix || choices.span ? option("insights", "Models and requests", "With your longest chat") : ""}
+ ${choices.prs !== undefined || choices.commits !== undefined ? option("git", "Commits and pull requests", "Totals only") : ""}</div>
+ <div class="actions"><button id="create"></button><button id="download" hidden></button><button id="send" hidden>Share file</button><button id="cancel" hidden>Cancel</button></div>
  <p class="help" role="status"></p>
- <textarea readonly aria-label="${tr("Share text", "共有テキスト")}">${captionText}</textarea>
- <div class="actions"><button id="copy">${tr("Copy caption", "文章をコピー")}</button><button id="compose">${tr("Draft on X", "Xで下書き")} ↗</button></div>
- <p class="help">${tr("Save first, then attach the file to your draft. X receives only the caption when you open it.", "保存したファイルを下書きに添付します。Xを開くと文章だけが渡ります。")}</p>`;
+ <textarea readonly rows="3" aria-label="Caption">${captionText}</textarea>
+ <div class="actions"><button id="copy">Copy caption</button><button id="compose">Draft on X</button></div>
+ <p class="help">Save the file, then attach it to your draft. X receives only the caption when you open it.</p></div>`;
+  const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+  const controls = root.querySelector(".controls") as HTMLElement;
   const status = controls.querySelector('[role="status"]') as HTMLElement;
   const create = byId("create"),
     cancel = byId("cancel"),
@@ -51,16 +49,17 @@ export function studio(
   let frame = 0,
     seconds = duration;
   let formatChosen = false;
+  let draw = screen(canvas, film, logo);
   function paint() {
-    draw(canvas, film, lang, logo, seconds);
+    draw(seconds);
     seek.value = String(seconds);
-    time.textContent = `${String(Math.floor(seconds)).padStart(2, "0")} / 12s`;
+    time.textContent = `${Math.floor(seconds)} of ${duration} s`;
   }
   function pause() {
     cancelAnimationFrame(frame);
     frame = 0;
-    play.textContent = "▶";
-    play.ariaLabel = tr("Play preview", "プレビューを再生");
+    play.textContent = "Play";
+    play.ariaLabel = "Play preview";
   }
   function run() {
     pause();
@@ -74,8 +73,8 @@ export function studio(
       }
       frame = requestAnimationFrame(tick);
     };
-    play.textContent = "Ⅱ";
-    play.ariaLabel = tr("Pause preview", "プレビューを停止");
+    play.textContent = "Pause";
+    play.ariaLabel = "Pause preview";
     frame = requestAnimationFrame(tick);
   }
   play.onclick = () => (frame ? pause() : run());
@@ -108,14 +107,15 @@ export function studio(
       insights: checked("insights"),
       git: checked("git"),
     });
+    draw = screen(canvas, film, logo);
     seconds = duration;
     paint();
     const name = format.toUpperCase();
-    create.textContent = tr(`Create ${name}`, `${name}を作成`);
-    save.textContent = tr(`Save ${name} ↓`, `${name}を保存 ↓`);
+    create.textContent = `Create ${name}`;
+    save.textContent = `Save ${name}`;
     status.textContent = png
       ? "1080 × 1350"
-      : `${format === "mp4" ? "864 × 1080" : "480 × 600"} · ${tr("12s · Silent", "12秒 · 無音")}`;
+      : `${format === "mp4" ? "864 × 1080" : "480 × 600"} · 12 s · Silent`;
     if (png) void renderFile();
     else if (!motion.matches) run();
   }
@@ -124,14 +124,14 @@ export function studio(
     const controller = new AbortController();
     job = controller;
     const update = (n: number) => {
-      status.textContent = tr(`Rendering locally… ${n}%`, `端末内で作成中… ${n}%`);
+      status.textContent = `Rendering locally… ${n}%`;
     };
-    create.textContent = tr("Creating…", "作成中…");
+    create.textContent = "Creating…";
     create.disabled = true;
     cancel.hidden = false;
     update(0);
     try {
-      const blob = await encode(film, lang, logo, format, controller.signal, update);
+      const blob = await encode(film, logo, format, controller.signal, update);
       const bytes = window.orca ? await blob.arrayBuffer() : undefined;
       if (controller.signal.aborted) return;
       desktopData = bytes;
@@ -139,7 +139,7 @@ export function studio(
       create.hidden = true;
       save.hidden = false;
       cancel.hidden = true;
-      status.textContent = `${tr("Ready", "作成完了")} · ${(blob.size / 1e6).toFixed(2)} MB`;
+      status.textContent = `Ready · ${(blob.size / 1e6).toFixed(2)} MB`;
       if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] }))
         send.hidden = false;
     } catch (error) {
@@ -147,25 +147,19 @@ export function studio(
       stop();
       if (error instanceof GifSizeError) {
         create.disabled = true;
-        create.textContent = tr("GIF over 5 MB", "GIFが5MBを超えました");
-        status.textContent = tr(
-          "Choose MP4 or PNG, or remove optional details.",
-          "MP4かPNGを選ぶか、追加項目を減らしてください。",
-        );
+        create.textContent = "GIF over 5 MB";
+        status.textContent = "Choose MP4 or PNG, or remove optional details.";
         return;
       }
-      create.textContent = tr("Retry", "再試行");
-      status.textContent = tr(
-        "Export failed. Retry or choose another format.",
-        "作成できません。再試行するか、形式を変更してください。",
-      );
+      create.textContent = "Retry";
+      status.textContent = "Export failed. Retry or choose another format.";
     }
   }
   create.onclick = renderFile;
   cancel.onclick = () => {
     stop();
-    create.textContent = tr("Retry", "再試行");
-    status.textContent = tr("Canceled.", "中止しました。");
+    create.textContent = "Retry";
+    status.textContent = "Canceled.";
   };
   save.onclick = async () => {
     if (!file) return;
@@ -180,10 +174,7 @@ export function studio(
         });
         if (!result) throw Error();
         if (current === file)
-          status.textContent =
-            result.status === "saved"
-              ? tr("Saved.", "保存しました。")
-              : tr("Save canceled.", "保存をキャンセルしました。");
+          status.textContent = result.status === "saved" ? "Saved." : "Save canceled.";
       } else {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(current);
@@ -192,11 +183,7 @@ export function studio(
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       }
     } catch {
-      if (current === file)
-        status.textContent = tr(
-          "Save failed. Retry on Orca Desktop.",
-          "保存できません。Orcaデスクトップ版で再試行してください。",
-        );
+      if (current === file) status.textContent = "Save failed. Retry on Orca Desktop.";
     }
   };
   send.onclick = async () => {
@@ -204,39 +191,27 @@ export function studio(
     try {
       await navigator.share({ files: [file], text: captionText });
     } catch {
-      status.textContent = tr(
-        "Share closed. You can save and attach manually.",
-        "共有を閉じました。保存して手動で添付できます。",
-      );
+      status.textContent = "Share closed. You can save and attach manually.";
     }
   };
   byId("copy").onclick = async () => {
     try {
       await navigator.clipboard.writeText(captionText);
-      status.textContent = tr("Copied.", "コピーしました。");
+      status.textContent = "Copied.";
     } catch {
       controls.querySelector("textarea")?.select();
-      status.textContent = tr(
-        "Copy the selected text manually.",
-        "選択した文章を手動でコピーしてください。",
-      );
+      status.textContent = "Copy the selected text manually.";
     }
   };
   byId("compose").onclick = async () => {
-    const url = intent(film.card, lang);
+    const url = intent(film.card);
     try {
       if (window.orca) {
         if (!(await window.orca.shell?.openExternal(url))?.opened) throw Error();
-        status.textContent = tr(
-          "Draft opened. Attach the saved file.",
-          "下書きを開きました。保存したファイルを添付してください。",
-        );
+        status.textContent = "Draft opened. Attach the saved file.";
       } else window.open(url, "_blank", "noopener,noreferrer");
     } catch {
-      status.textContent = tr(
-        "Could not open X. Copy the caption instead.",
-        "Xを開けません。文章をコピーしてください。",
-      );
+      status.textContent = "Could not open X. Copy the caption instead.";
     }
   };
   for (const key of ["gif", "mp4", "png"] as const)
@@ -253,7 +228,7 @@ export function studio(
   void supportsVideo().then((supported) => {
     if (!canvas.isConnected) return;
     byId("mp4").disabled = !supported;
-    if (!supported) byId("mp4").title = tr("H.264 unavailable here", "H.264非対応");
+    if (!supported) byId("mp4").title = "H.264 unavailable here";
     if (supported && !formatChosen && !job) {
       format = "mp4";
       reset();

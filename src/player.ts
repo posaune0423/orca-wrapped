@@ -1,10 +1,13 @@
-import { type Language, words } from "./language";
-import { ocean } from "./art";
 import { sample } from "./demo";
+import { count } from "./labels";
+import { disc } from "./lights";
+import { frameFor, grounds, mix } from "./pen";
 import { schema } from "./report";
+import { period, unitName } from "./share";
+import { loadType, Stage } from "./stage";
+import { daysIn, type Report } from "./stats";
+import { dayLabel, type Scene, scenesFor } from "./story";
 import { studio } from "./studio";
-import type { Report } from "./stats";
-import { dayLabel, fmt, html, scenesFor } from "./story";
 
 declare global {
   interface Window {
@@ -23,177 +26,263 @@ declare global {
   }
 }
 const main = document.querySelector("main") as HTMLElement;
-let report: Report;
-let lang: Language = "en";
-const tr = (en: string, ja: string) => words(lang)(en, ja);
 const icon = document.querySelector("body > img") as HTMLImageElement;
 icon.remove();
-const brand = "<strong>WRAPPED</strong>";
-function selector(id: string, label: string, options: string) {
-  return `<label class="choice"><select id="${id}" aria-label="${label}">${options}</select><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M2 4L6 8L10 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></label>`;
+icon.alt = "";
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+const pace = 1500,
+  dwell = 6500;
+const html = (s: string) =>
+  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const byId = <T extends HTMLElement = HTMLButtonElement>(id: string) =>
+  document.getElementById(id) as T | null;
+
+let report: Report | undefined;
+let demo = false;
+let generation = 0;
+let dispose: (() => void) | undefined;
+function leave() {
+  dispose?.();
+  dispose = undefined;
 }
-const language = () =>
-  selector(
-    "language",
-    tr("Language", "言語"),
-    `<option value="en" ${lang === "en" ? "selected" : ""}>EN</option><option value="ja" ${lang === "ja" ? "selected" : ""}>日本語</option>`,
-  );
+
 function scope(data: Report) {
   const history = data.source === "history";
   return [
-    data.truncated
-      ? tr("Retrieval limit reached", "取得上限あり")
-      : tr("Available records", "一部の記録"),
-    data.undated && tr(`Undated: ${data.undated}`, `日時不明${data.undated}件`),
-    data.skipped &&
-      `${history ? tr("Unmatched workspaces", "作業場所不明") : tr("Unreadable", "読み取り不可")} · ${data.skipped}`,
-    history && tr("May include automation", "自動実行を含む場合あり"),
+    history ? "Recent session starts" : "Local prompts",
+    data.zone,
+    data.truncated ? "Retrieval limit reached" : "Available records",
+    data.undated && `Undated: ${data.undated}`,
+    data.skipped && `${history ? "Unmatched workspaces" : "Unreadable"}: ${data.skipped}`,
+    history && "May include automation",
   ]
     .filter(Boolean)
     .join(" · ");
 }
+
 type Note = "empty" | "file" | "error" | "";
-let homeNote: Note = "";
-let demo = false;
-let generation = 0;
-let selected = 0;
-let page = 0;
-let playing = false;
-let dispose: (() => void) | undefined;
-let timer: number | undefined;
-const motion = matchMedia("(prefers-reduced-motion: reduce)");
-function reset() {
-  dispose?.();
-  dispose = undefined;
-  window.clearTimeout(timer);
-  playing = false;
-  selected = page = 0;
-}
-function show(data: unknown, isDemo = false) {
-  reset();
-  report = schema.parse(data);
-  demo = isDemo;
-  if (!report.years.length) return home("empty");
-  render();
-}
+const notes = {
+  empty: "No dated activity was found.",
+  file: "Choose a valid .wrapped file up to 4 MB.",
+  error: "Could not open history. Try a report or the demo.",
+};
 function home(note: Note = "") {
   generation++;
-  reset();
-  homeNote = note;
-  const message =
-    note === "empty"
-      ? tr("No dated activity. ", "日付のある記録がありません。") + scope(report)
-      : note === "file"
-        ? tr("Choose a valid .wrapped file up to 4 MB.", "4MB以内の.wrappedファイルを選んでください。")
-        : note === "error"
-          ? tr(
-              "Could not open history. Try a report or the demo.",
-              "履歴を開けませんでした。ローカル集計かデモをお試しください。",
-            )
-          : "";
-  main.className = "landing";
-  main.innerHTML = `<header><div class="brand">${brand}</div><span>${tr("LOCAL ONLY", "端末内のみ")}</span>${language()}</header>
- <section><div><small>${tr("COMMUNITY PLUGIN", "コミュニティ製プラグイン")}</small><h1>Orca<br>Wrapped<span>.</span></h1><h2>${tr("Your year with AI, in code.", "Orcaで過ごした1年。")}</h2><p role="status">${html(message)}</p>${window.orca ? `<button id="reload">${tr("Reload history", "履歴を読み直す")}</button>` : ""}<p class="help">${tr("For prompt insights, run <code>bun import.js</code> in the extracted folder and open your report.", "詳細分析は配布物の<code>bun import.js</code>で集計し、作成されたファイルを開きます。")}</p></div>${ocean(2048)}</section>
- <footer><button id="demo">${tr("Try demo", "デモ")}</button><button class="primary" id="pick">${tr("Open .wrapped", ".wrappedを開く")} ↗</button></footer>`;
+  leave();
+  const years = report?.years ?? [];
+  const listed = years.length > 0 && note !== "error" && note !== "file";
+  const message = note ? notes[note] + (note === "empty" && report ? ` ${scope(report)}` : "") : "";
+  main.className = "home";
+  main.innerHTML = `<header><span class="brand"><strong>Orca Wrapped</strong></span><small>Runs on this device only</small></header>
+ <section class="${listed ? "years" : "welcome"}">${
+   listed && report
+     ? `<h1>${years.length > 1 ? "Choose a year" : "Your year is ready"}</h1>${demo ? "<p>Synthetic demo data</p>" : ""}<ul>${years
+         .map(
+           (y, i) =>
+             `<li><button data-year="${i}" aria-label="Play ${y.year}"><canvas width="240" height="240"></canvas><b>${y.year}</b><span>${count(y.total, unitName(report?.source === "history"))}</span></button></li>`,
+         )
+         .join("")}</ul>`
+     : `<div><h1>Your year with AI, in code</h1><p role="status">${html(message)}</p><p>For prompts and models, run <code>bun import.js</code> in the extracted folder, then open your report.</p></div>${blankYear()}`
+ }</section>
+ <footer>${window.orca ? '<button id="reload">Reload history</button>' : ""}<button id="demo">Try demo</button><button class="primary" id="pick">Open .wrapped</button></footer>`;
   main.querySelector(".brand")?.prepend(icon);
+  // One density for every year keeps the discs comparable.
+  const most = Math.max(...years.map((y) => y.total));
+  for (const [i, canvas] of [...main.querySelectorAll("li canvas")].entries()) {
+    const ctx = (canvas as HTMLCanvasElement).getContext("2d");
+    if (!ctx) continue;
+    const share = years[i].total / most,
+      { ink, glow, deep } = grounds.abyss;
+    for (const light of disc(
+      Math.max(1, Math.round(share * 700)),
+      120,
+      120,
+      118 * Math.sqrt(share),
+      (rim) => (rim < 0.6 ? mix(ink, glow, rim / 0.6) : mix(glow, deep, (rim - 0.6) / 0.4)),
+    )) {
+      ctx.fillStyle = light.color;
+      ctx.beginPath();
+      ctx.arc(light.x, light.y, light.r, 0, 7);
+      ctx.fill();
+    }
+  }
 }
-main.addEventListener("change", (event) => {
-  const field = event.target;
-  if (!(field instanceof HTMLSelectElement)) return;
-  if (field.id === "language") {
-    lang = field.value === "ja" ? "ja" : "en";
-    document.documentElement.lang = lang;
-    if (main.querySelector("#demo")) home(homeNote);
-    else render();
-  } else if (field.id === "year") {
-    reset();
-    selected = Number(field.value);
-    render();
+// An unlit calendar. Nothing here is measured, so nothing here is lit.
+function blankYear() {
+  const year = new Date().getFullYear();
+  let dots = "";
+  for (let d = 0; d < daysIn(year); d++) {
+    const date = new Date(year, 0, d + 1);
+    dots += `<circle cx="${date.getDate() * 20 - 10}" cy="${date.getMonth() * 34 + 17}" r="6"/>`;
   }
-  document.getElementById(field.id)?.focus({ preventScroll: true });
-});
-function render() {
-  dispose?.();
-  dispose = undefined;
-  window.clearTimeout(timer);
-  const y = report.years[selected],
-    history = report.source === "history";
-  const scenes = scenesFor(y, history, lang);
-  const { theme, label, value, unit, title, copy, art } = scenes[page];
-  const last = page === scenes.length - 1;
-  main.className = theme + (last ? " sharing" : " reading");
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const count = value === null ? tr("N/A", "推定不可") : fmt(value);
-  const scale = value === null ? 0.54 : Math.min(1, 4.5 / (count.length + unit.length * 0.32));
-  const details = '<div class="controls"></div>';
-  const year = selector(
-    "year",
-    tr("Year", "年"),
-    report.years
-      .map((item, i) => `<option value="${i}" ${i === selected ? "selected" : ""}>${item.year}</option>`)
-      .join(""),
-  );
-  main.innerHTML = `<header><button id="home" class="brand" aria-label="${tr("Home", "ホーム")}">${brand}</button>${year}${language()}<span>${demo ? tr("DEMO · ", "デモ · ") : ""}${pad(page + 1)} / ${pad(scenes.length)}</span><button id="play" aria-label="${playing ? tr("Pause", "停止") : tr("Play", "自動再生")}">${playing ? "Ⅱ" : "▶"}</button></header>
- <section><div class="story"><small>${label}</small>${last ? "" : `<h1 style="--scale:${scale}"><b>${count}</b><em>${value === null ? "" : unit}</em></h1>`}<h2>${title}</h2><p>${copy}</p>${last ? details : ""}</div>${art}</section>
- <aside>${history ? tr("Recent session starts", "Orcaの直近履歴 · 開始日") : tr("Local prompts", "ローカル履歴 · 入力日")} · ${html(report.zone)} · ${html(scope(report))}</aside>
- <footer><button id="back" aria-label="${tr("Back", "戻る")}">←</button><button class="primary" id="next">${last ? tr("Replay ↻", "もう一度 ↻") : tr("Next →", "次へ →")}</button>${last ? "" : `<button id="jump">${tr("Share", "共有")} ↗</button>`}</footer>`;
-  main.querySelector(".brand")?.prepend(icon);
-  if (last) dispose = studio(main, y, report, demo, lang, icon);
-  main.querySelector("#jump")?.addEventListener("click", () => {
-    playing = false;
-    page = scenes.length - 1;
-    render();
-  });
-  const slider = main.querySelector<HTMLInputElement>("[type=range]");
-  const output = main.querySelector("output");
-  if (slider && output) {
-    slider.oninput = () => {
-      output.value = dayLabel(y, Number(slider.value), lang);
-    };
-    main.querySelector(".calendar")?.addEventListener("click", (e) => {
-      const index = (e.target as HTMLElement).dataset.day;
-      if (index) {
-        slider.value = index;
-        output.value = dayLabel(y, Number(index), lang);
-      }
-    });
+  return `<svg aria-hidden="true" viewBox="0 0 620 408">${dots}</svg>`;
+}
+
+function show(data: unknown, isDemo = false) {
+  report = schema.parse(data);
+  demo = isDemo;
+  if (!report.years.length) home("empty");
+  else if (report.years.length > 1) home();
+  else play(0);
+}
+
+function play(selected: number) {
+  if (!report) return;
+  generation++;
+  leave();
+  const data = report,
+    y = data.years[selected];
+  const scenes = scenesFor(y, data.source === "history");
+  const share = scenes.length;
+  let page = 0,
+    playing = false,
+    timer = 0,
+    frame = 0,
+    day: number | undefined,
+    stage: Stage | undefined,
+    from: Scene | undefined,
+    closeStudio: (() => void) | undefined;
+
+  main.className = "playing";
+  main.innerHTML = `<header><ol aria-hidden="true">${"<li></li>".repeat(share + 1)}</ol><button id="play"></button></header>
+ <section id="art"><canvas role="img"></canvas><div class="spoken" aria-live="polite"></div></section>
+ <section id="share"></section>
+ <aside><span>${html(scope(data))}</span><label hidden><input id="day" aria-label="Inspect a day" type="range" min="0" max="${y.days.length - 1}"><output for="day"></output></label><button id="home"></button></aside>
+ <footer><button id="back">Back</button><button class="primary" id="next"></button><button id="jump">Share</button></footer>`;
+  const art = byId<HTMLElement>("art") as HTMLElement,
+    canvas = art.querySelector("canvas") as HTMLCanvasElement,
+    spoken = art.querySelector(".spoken") as HTMLElement,
+    slider = byId<HTMLInputElement>("day") as HTMLInputElement,
+    output = main.querySelector("output") as HTMLOutputElement;
+  const homeButton = byId("home") as HTMLButtonElement;
+  homeButton.textContent = data.years.length > 1 ? "All years" : "Home";
+
+  function paint(beat = 1) {
+    if (page < share) stage?.draw(scenes[page].plate, beat, from?.plate, day);
   }
-  const counter = main.querySelector("h1 b");
-  if (counter && value !== null && !motion.matches) {
+  function animate() {
+    cancelAnimationFrame(frame);
+    if (motion.matches) return paint();
     const start = performance.now();
-    function frame(time: number) {
-      if (!counter?.isConnected) return;
-      const t = Math.min(1, Math.max(0, (time - start) / 680));
-      counter.textContent = fmt(Math.round((value ?? 0) * (1 - (1 - t) ** 4)));
-      if (t < 1) requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
+    const tick = (now: number) => {
+      const beat = Math.min(1, Math.max(0, now - start) / pace);
+      paint(beat);
+      if (beat < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
   }
-  if (playing)
-    timer = window.setTimeout(() => {
-      page++;
-      playing = page < scenes.length - 1;
-      render();
-    }, 6500);
-  main.querySelector("#play")?.addEventListener("click", () => {
-    playing = !playing;
-    if (last) page = 0;
-    render();
-  });
-  main.querySelector("#next")?.addEventListener("click", () => {
-    playing = false;
-    page = last ? 0 : page + 1;
-    render();
-  });
-  main.querySelector("#back")?.addEventListener("click", () => {
-    playing = false;
-    if (page === 0) home();
-    else {
-      page--;
-      render();
+  function resize() {
+    const { clientWidth, clientHeight } = art;
+    if (!clientWidth || !clientHeight) return;
+    const ratio = Math.min(3, Math.max(1, devicePixelRatio));
+    canvas.width = Math.round(clientWidth * ratio);
+    canvas.height = Math.round(clientHeight * ratio);
+    stage = new Stage(
+      canvas,
+      frameFor(clientWidth, clientHeight),
+      y.total,
+      { year: period({ year: y.year, truncated: data.truncated }), demo },
+      icon,
+    );
+    cancelAnimationFrame(frame);
+    paint();
+  }
+  function inspect(index: number) {
+    day = index;
+    slider.value = String(index);
+    output.value = dayLabel(y, index);
+    slider.setAttribute("aria-valuetext", output.value);
+  }
+  function go(next: number, previous?: Scene) {
+    window.clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    closeStudio?.();
+    closeStudio = undefined;
+    page = next;
+    from = previous;
+    day = undefined;
+    const last = page === share,
+      scene = scenes[page];
+    main.classList.toggle("sharing", last);
+    [...main.querySelectorAll("ol li")].forEach((item, i) => {
+      item.className = i < page ? "past" : i === page ? "now" : "";
+    });
+    const next_ = byId("next") as HTMLButtonElement;
+    next_.textContent = last ? "Replay" : "Next";
+    next_.classList.toggle("primary", !last);
+    (byId("jump") as HTMLButtonElement).hidden = last;
+    const toggle = byId("play") as HTMLButtonElement;
+    toggle.textContent = playing ? "Pause" : "Play";
+    toggle.hidden = last;
+    main.dataset.scene = last ? "share" : scene.key;
+    const calendar = !last && scene.key === "days";
+    (main.querySelector("aside label") as HTMLElement).hidden = !calendar;
+    (main.querySelector("aside span") as HTMLElement).hidden = calendar;
+    if (last) {
+      closeStudio = studio(byId<HTMLElement>("share") as HTMLElement, y, data, demo, icon);
+      return;
     }
-  });
+    (byId("share") as HTMLElement).textContent = "";
+    if (calendar) {
+      const high = y.days.indexOf(Math.max(...y.days));
+      inspect(high);
+      day = undefined;
+    }
+    const words = [scene.title, scene.copy, scene.detail].filter(Boolean);
+    canvas.setAttribute("aria-label", words.join(" "));
+    spoken.innerHTML = `<h1>${html(scene.title)}</h1>${words
+      .slice(1)
+      .map((text) => `<p>${html(text)}</p>`)
+      .join("")}`;
+    animate();
+    if (playing)
+      timer = window.setTimeout(() => {
+        playing = page + 1 < share;
+        go(page + 1, scenes[page]);
+      }, dwell);
+  }
+  const move = (next: number) => {
+    playing = false;
+    go(next, next < share && next > 0 ? scenes[page] : undefined);
+  };
+  homeButton.onclick = () => home();
+  (byId("play") as HTMLButtonElement).onclick = () => {
+    playing = !playing;
+    go(page, undefined);
+  };
+  (byId("next") as HTMLButtonElement).onclick = () => move(page === share ? 0 : page + 1);
+  (byId("back") as HTMLButtonElement).onclick = () => (page ? move(page - 1) : home());
+  (byId("jump") as HTMLButtonElement).onclick = () => move(share);
+  slider.oninput = () => {
+    cancelAnimationFrame(frame);
+    inspect(Number(slider.value));
+    paint();
+  };
+  canvas.onclick = (event) => {
+    if (page === share || scenes[page].key !== "days") return;
+    const box = canvas.getBoundingClientRect();
+    const index = stage?.pick(
+      scenes[page].plate,
+      (event.clientX - box.left) / box.width,
+      (event.clientY - box.top) / box.height,
+    );
+    if (index === undefined) return;
+    cancelAnimationFrame(frame);
+    inspect(index);
+    paint();
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(art);
+  resize();
+  dispose = () => {
+    window.clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    closeStudio?.();
+  };
+  go(0);
 }
+
 const picker = document.createElement("input");
 picker.type = "file";
 picker.accept = ".wrapped";
@@ -209,52 +298,35 @@ picker.onchange = async () => {
   }
 };
 main.addEventListener("click", (e) => {
-  switch ((e.target as HTMLElement).closest("button")?.id) {
-    case "reload":
-      void start();
-      break;
-    case "demo":
-      show(sample(), true);
-      break;
-    case "pick":
-      picker.click();
-      break;
-    case "home":
-      home();
-  }
+  const button = (e.target as HTMLElement).closest("button");
+  if (button?.dataset.year) play(Number(button.dataset.year));
+  else if (button?.id === "reload") void start();
+  else if (button?.id === "demo") show(sample(), true);
+  else if (button?.id === "pick") picker.click();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.target instanceof HTMLElement && e.target.matches("input,select,textarea")) return;
+  const target = e.target instanceof HTMLElement ? e.target : undefined;
+  if (target?.matches("input,select,textarea") || !main.classList.contains("playing")) return;
+  const space = e.code === "Space" && !target?.matches("button");
   if (main.classList.contains("sharing")) {
-    if (e.code === "Space" && !(e.target instanceof HTMLButtonElement)) {
-      const preview = main.querySelector<HTMLButtonElement>(".transport:not([hidden]) #preview");
-      if (preview) {
-        e.preventDefault();
-        preview.click();
-      }
+    const preview = main.querySelector<HTMLButtonElement>(".transport:not([hidden]) #preview");
+    if (space && preview) {
+      e.preventDefault();
+      preview.click();
     }
     return;
   }
-  const id =
-    e.key === "ArrowRight"
-      ? "next"
-      : e.key === "ArrowLeft"
-        ? "back"
-        : e.code === "Space" && !(e.target instanceof HTMLButtonElement)
-          ? "play"
-          : "";
+  const id = e.key === "ArrowRight" ? "next" : e.key === "ArrowLeft" ? "back" : space ? "play" : "";
   if (id) {
     e.preventDefault();
-    document.getElementById(id)?.click();
+    byId(id)?.click();
   }
 });
 let swipe: number | undefined;
 main.addEventListener(
   "touchstart",
   (e) => {
-    swipe = (e.target as HTMLElement).closest("input,textarea,button,select,label,.preview,.controls")
-      ? undefined
-      : e.touches[0]?.clientX;
+    swipe = (e.target as HTMLElement).closest("#art") ? e.touches[0]?.clientX : undefined;
   },
   { passive: true },
 );
@@ -262,20 +334,22 @@ main.addEventListener("touchend", (e) => {
   if (swipe === undefined) return;
   const delta = e.changedTouches[0].clientX - swipe;
   swipe = undefined;
-  if (Math.abs(delta) > 60) document.getElementById(delta < 0 ? "next" : "back")?.click();
+  if (Math.abs(delta) > 60) byId(delta < 0 ? "next" : "back")?.click();
 });
 async function start() {
   const current = ++generation;
   const host = window.orca;
   if (!host) return home();
-  main.textContent = tr("Loading history…", "記録を読み込んでいます…");
+  main.className = "loading";
+  main.textContent = "Loading history…";
   try {
     const data = host.document
       ? JSON.parse((await host.document.get()).content.text)
       : await host.plugin.request("wrapped.history");
     if (current === generation) show(data);
   } catch {
-    home("error");
+    if (current === generation) home("error");
   }
 }
-void start();
+// Canvas type is measured on first use, so the face has to be ready before a story starts.
+void Promise.allSettled([loadType(), icon.decode()]).then(start);

@@ -125,7 +125,7 @@ try {
     encoding: "utf8",
   });
   assert.equal(existing.status, 1);
-  assert.match(existing.stderr, /既にあります/);
+  assert.match(existing.stderr, /already exists/);
   const aggregate = await Bun.file(`${root}/year.wrapped`).json();
   assert.equal(aggregate.years[0]?.total, 1);
   assert.deepEqual(aggregate.years[0].models, [["demo-model", 1]]);

@@ -57,9 +57,9 @@ test("missing metrics do not create empty scenes or convert absent counts to zer
   expect(chapters(recap(sample().years[0], report, true, { insights: true, git: true }))).toEqual([
     "total",
     "grid",
+    "streak",
     "models",
     "mix",
-    "streak",
     "git",
     "end",
   ]);

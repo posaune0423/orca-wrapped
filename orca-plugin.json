@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "wrapped",
   "name": "Orca Wrapped",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "engines": { "orca": ">=1.4.324" },
   "description": "Explore your coding year from local records. An independent community plugin for Orca.",
