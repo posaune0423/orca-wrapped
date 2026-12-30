@@ -263,15 +263,25 @@ test("no claim about models contradicts the full record, however much a report l
   let winners = 0,
     leads = 0,
     bounded = 0;
-  for (let round = 0; round < 60; round++) {
+  for (let round = 0; round < 100; round++) {
+    // Some years have two leaders close to each other, and some a small model that only reviews.
+    const close = round % 3 === 0,
+      specialist = round % 3 === 1,
+      fans = 12 + random(70),
+      gap = random(30);
+    const size = (name: string, month: number, review: boolean) => {
+      if (name === (month < 2 ? "GPT-5" : "GPT-6")) return 6 + random(8) + (close ? 0 : gap);
+      if (close) return name.startsWith("GPT") ? 5 + random(4) : random(2);
+      if (specialist && name === "example-0") return review ? 4 + random(4) : 0;
+      if (specialist) return review ? (name === "example-1" ? 3 + random(3) : 0) : 5 + random(14);
+      return random(review && name === names[round % 5] ? fans : 8);
+    };
     const batches: Batch[] = [],
       truth: { name: string; month: number; review: boolean; n: number }[] = [];
     for (let month = 0; month < 6; month++)
       for (const name of names)
         for (const review of [true, false]) {
-          const top = name === (month < 2 ? "GPT-5" : "GPT-6"),
-            fan = name === names[round % 5];
-          const n = top ? 15 + random(35) : random(review && fan ? 90 : 6);
+          const n = size(name, month, review);
           if (n) truth.push({ name, month, review, n });
           for (const [i, model] of (ids[name] ?? [name]).entries()) {
             const part = ids[name] ? (i ? Math.floor(n / 3) : n - Math.floor(n / 3)) : n;
@@ -285,7 +295,9 @@ test("no claim about models contradicts the full record, however much a report l
     const annual = names
       .map((name): [string, number] => [name, count((t) => t.name === name)])
       .sort((a, b) => b[1] - a[1]);
-    expect(tables(report.years[0])[0].rows[0]).toEqual(annual[0]);
+    const [first] = tables(report.years[0])[0].rows;
+    expect(annual).toContainEqual(first);
+    expect(first[1]).toBe(annual[0][1]);
     for (const found of [report, old].flatMap((r) => [story(r), film(r)])) {
       const task = only(found, "task");
       if (task?.task === kinds[0]) {
