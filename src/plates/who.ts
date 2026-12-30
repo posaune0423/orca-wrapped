@@ -99,13 +99,13 @@ export function handoff(f: Of<"handoff">, told: Told): Plate {
             const text = share ? percent(share[lead]) : "";
             if (above[i]) {
               const label = { ...line, size: 38 * k, max: w - 40 * k, alpha: a };
-              pen.rect(left, box.y + 60 * k, 28 * k, 28 * k, top ? inks.coral : inks.cobalt, a);
-              pen.text(
-                [names[lead], text].filter(Boolean).join(" "),
-                left + 40 * k,
-                box.y + 88 * k,
-                label,
+              // Next to very few months only the sentence above has room for a long name.
+              const name = [`${names[lead]} ${text}`.trim(), names[lead]].find(
+                (t) => pen.fit(t, label) > label.size * 0.67,
               );
+              if (!name) continue;
+              pen.rect(left, box.y + 60 * k, 28 * k, 28 * k, top ? inks.coral : inks.cobalt, a);
+              pen.text(name, left + 40 * k, box.y + 88 * k, label);
               continue;
             }
             const deep = (wide: number) => least(lead, wide) * height - 2 * pad - 60 * k,

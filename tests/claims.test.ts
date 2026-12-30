@@ -178,6 +178,25 @@ test("light type on the page of a new leader stands on ink, also beside blank mo
     }
 });
 
+test("no name on the page of a new leader is cut short, however narrow its months are", () => {
+  // Two months, then nine. Three other models leave the leaders about half of the ink.
+  const months = Array.from({ length: 11 }, (_, month) => month);
+  for (const holes of [false, true]) {
+    const report = logs(
+      months
+        .filter((m) => !holes || ![1, 4, 6, 8].includes(m))
+        .flatMap((month) => [
+          { month, n: 60, model: month < 3 ? "gpt-5.1-codex-max" : "gpt-5.3-codex-spark" },
+          ...["gpt-6", "opus-5", "sonnet-5"].map((model) => ({ month, n: 25, model })),
+        ]),
+    );
+    for (const [width, height] of screens) {
+      const { texts } = draw(only(story(report), "handoff"), width, height);
+      expect(texts.filter((text) => text.includes("…"))).toEqual([]);
+    }
+  }
+});
+
 test("a return counts eight weeks only when eight weeks were recorded", () => {
   const late = words(only(story(skewed.lateReturn()), "project"));
   expect(late).toContain("then 37 prompts from Dec 28–30, where the records end.");

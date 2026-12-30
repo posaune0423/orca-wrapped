@@ -71,9 +71,10 @@ export function lay(pen: Pen, told: Told, { column = 0.34, gap = 64 } = {}) {
   const w = frame.wide ? width * column : width;
   const note = pen.column(told.note ? [{ ...small(pen), text: told.note, wrap: true, at: 0.6 }] : [], w);
   let head = pen.column(heading(pen, told), w);
-  // In a short window the headline shrinks until the note fits under it.
+  // The headline shrinks until its longest word fits the column and the note fits under it.
+  const crowded = () => head.width > w || head.height + note.height + 40 * k > bottom - top;
   if (frame.wide)
-    for (let big = large; big > 0.7 && head.height + note.height + 40 * k > bottom - top; big -= 0.1)
+    for (let big = large; big > 0.7 && crowded(); big -= 0.1)
       head = pen.column(heading(pen, told, big), w);
   // A large figure gives way to the picture when the page is short.
   else if (told.hero)
