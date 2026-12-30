@@ -41,6 +41,52 @@ const draw = (f: Finding | undefined, width: number, height: number) => {
   return render(plateOf(f, tell(f, 2026, "prompt", reader), 2026), width, height);
 };
 
+test("shares that read the same are never said to have moved", () => {
+  // GPT-5 keeps 40% exactly, then goes from 40.3% to 39.7%, while GPT-6 rises from 10% to 60%.
+  for (const [before, after] of [
+    [400, 400],
+    [403, 397],
+  ]) {
+    const report = logs(
+      [0, 1, 2, 3, 4].flatMap((month) =>
+        month < 2
+          ? [
+              { month, n: before, model: "gpt-5" },
+              { month, n: 100, model: "gpt-6" },
+              { month, n: 250, model: "opus-5" },
+              { month, n: 250 - (before - 400), model: "sonnet-5" },
+            ]
+          : [
+              { month, n: after, model: "gpt-5" },
+              { month, n: 1000 - after, model: "gpt-6" },
+            ],
+      ),
+    );
+    for (const found of [story(report), film(report)])
+      expect(words(only(found, "handoff"))).toContain("against 10% in Jan–Feb. GPT-5 stayed at 40%.");
+  }
+  // Docs move the other way, but by too little to show in whole percent.
+  const small = logs(
+    [0, 1, 2, 3].flatMap((month) => [
+      { month, n: month < 2 ? 100 : 300, text: "review" },
+      { month, n: month < 2 ? 52 : 50, text: "write docs" },
+      { month, n: month < 2 ? 848 : 650, text: "go on" },
+    ]),
+  );
+  const mix = words(only(story(small), "mix"));
+  expect(mix).toStartWith("Reviews grew from 10% to 30%.");
+  expect(mix).not.toContain("5% to 5%");
+});
+test("a project that fits in one week led that week", () => {
+  const report = logs([
+    ...Array.from({ length: 30 }, (_, i): Batch => ({ day: 5 + i * 7, n: 3, repo: "tide" })),
+    { day: 90, n: 50, repo: "echo" },
+  ]);
+  const text = words(only(story(report), "project"));
+  expect(text).toStartWith("100% of echo happened in one week.");
+  expect(text).toEndWith("It led your projects that week");
+});
+
 test("a request has no winner while an unlisted model could hold more of it", () => {
   expect(everything(skewed.hiddenWinner())).not.toContain("Reviews went to");
   // With one model fewer every count is listed, and the real winner is named in both places.

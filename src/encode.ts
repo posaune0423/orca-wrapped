@@ -23,8 +23,8 @@ export async function supportsVideo() {
   }
 }
 
-// Flat inks keep their exact value in every frame. A palette of averages would shift them from one
-// frame to the next and leave marks where a page changed.
+// Frequent flat colors get palette entries of their own. A palette of averages would shift them from
+// one frame to the next and leave marks where a page changed.
 function paletteOf(data: Uint8ClampedArray, colors: Uint32Array) {
   const counts = new Map<number, number>();
   for (let i = 0; i < colors.length; i += 5) counts.set(colors[i], (counts.get(colors[i]) ?? 0) + 1);

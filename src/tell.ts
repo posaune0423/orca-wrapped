@@ -164,7 +164,9 @@ export function tell(f: Finding, year: number, one: string, { you, your }: Voice
         now = span({ from: f.month, to: f.end }),
         then = span({ from: f.start, to: f.until });
       const move = (a: number, b: number) =>
-        `${b < a ? "fell" : "rose"} from ${percent(a)} to ${percent(b)}`;
+        percent(a) === percent(b)
+          ? `stayed at ${percent(b)}`
+          : `${b < a ? "fell" : "rose"} from ${percent(a)} to ${percent(b)}`;
       return {
         title: late
           ? `${f.to} had taken over by ${month}.`
@@ -198,7 +200,7 @@ export function tell(f: Finding, year: number, one: string, { you, your }: Voice
       return {
         title: `${percent(f.count / f.total)} of ${f.name} happened in ${plural(weeks, "one week", `${weeks} weeks`)}.`,
         copy: `${fmt(f.count)} of its ${count(f.total, one)}, ${rangeName(year, first, last)}.`,
-        note: `It led ${your} projects in ${f.led} of those ${plural(weeks, "week")}`,
+        note: `It led ${your} projects ${weeks === 1 ? "that week" : `in ${f.led} of those weeks`}`,
       };
     }
     case "ask": {
@@ -223,11 +225,16 @@ export function tell(f: Finding, year: number, one: string, { you, your }: Voice
         note: `One turn is one prompt. ${count(f.early.of, "chat")}, then ${fmt(f.late.of)}, counted by month`,
       };
     case "mix": {
-      const at = (g: number[], task: string) => g[kinds.indexOf(task)] / g.reduce((a, b) => a + b, 0);
-      const { early, late } = f.groups;
+      const at = (g: number[], task: string) =>
+        percent(g[kinds.indexOf(task)] / g.reduce((a, b) => a + b, 0));
+      const { early, late } = f.groups,
+        [from, to] = f.other ? [at(early, f.other), at(late, f.other)] : [];
+      // A move too small to show in whole percent is left out.
+      const counter =
+        f.other && from !== to ? ` ${requestName(f.other)} went from ${from} to ${to}.` : "";
       return {
         title: `${requestName(f.task)} ${rate(f.late) > rate(f.early) ? "grew" : "shrank"} from ${percent(rate(f.early))} to ${percent(rate(f.late))}.`,
-        copy: `Share of ${your} ${many}, ${span(f.early)} against ${span(f.late)}.${f.other ? ` ${requestName(f.other)} went from ${percent(at(early, f.other))} to ${percent(at(late, f.other))}.` : ""}`,
+        copy: `Share of ${your} ${many}, ${span(f.early)} against ${span(f.late)}.${counter}`,
         note: "One label per prompt, from keywords",
       };
     }

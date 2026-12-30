@@ -45,7 +45,7 @@ Every rule asks for enough records and a clear size. Shares must also differ by 
 | Prompt length | 80 prompts in each half. The share over 200 characters moves by 10 points and by half |
 | Turns per chat | 12 chats in each half and 1.6 times as many prompts per chat |
 
-Tied hours or days never show a shift or a favorite. Months without a record are named, never counted as months in a row. A return says where the records end when fewer than eight weeks follow it. When a report proves only a lowest or highest share, the page says “at least” or “at most”.
+Tied hours or days that point in different directions show no shift or favorite. Overlapping windows can tie and still support the same shift. Months without a record are named, never counted as months in a row. A return says where the records end when fewer than eight weeks follow it. When a report proves only a lowest or highest share, the page says “at least” or “at most”.
 
 Findings are ranked by the size of the change. A story shows six at most, and one kind of record cannot fill it. Wording says the least about the work, so it only fills an empty place. A page of numbers holds every annual measure and list, with or without findings.
 
