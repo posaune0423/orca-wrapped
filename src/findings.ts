@@ -1,5 +1,5 @@
 import { months } from "./labels";
-import { drawn, known, leaders } from "./monthly";
+import { drawn, leaders } from "./monthly";
 import { modelMonths } from "./recap";
 import { asks, kinds, lengths, sum, weekday, weekOf, weeksIn, type Year } from "./stats";
 
@@ -60,8 +60,12 @@ export type Finding = { strength: number } & (
       reign: number;
       months: { from: number; to: number; total: number }[];
       cut: boolean;
+      // Both shares of both reigns, when the report proves them.
       before?: { from: number; to: number };
       after?: { from: number; to: number };
+      // What the report always proves about the new leader's share.
+      had: Range;
+      took: Range;
     }
   | {
       kind: "task";
@@ -81,6 +85,8 @@ export type Finding = { strength: number } & (
       count: number;
       total: number;
       led: number;
+      // The last recorded day, when it cuts the eight weeks after a return short.
+      until?: number;
       lanes: { name: string; weeks: number[] }[];
     }
   | { kind: "ask"; phrase: string; early: Part; late: Part }
@@ -102,6 +108,7 @@ export type Finding = { strength: number } & (
     }
 );
 type Part2 = { n: number; of: number };
+export type Range = { low: number; high: number };
 export type Kind = Finding["kind"];
 
 export const otherRequests = "All others";
@@ -182,7 +189,8 @@ function gap({ days }: Year): Finding | undefined {
   const others = spans.filter((s) => s !== widest).map((s) => s.end - s.start + 1);
   if (length < 9 || length < 2 * Math.max(...others.filter((n) => n < 9), 0)) return;
   if (others.filter((n) => n >= length * 0.7).length > 1) return;
-  if (start < around || end + around >= days.length) return;
+  // Both sides need two weeks inside the records.
+  if (start - around < active[0] || end + around > active[active.length - 1]) return;
   const before = sum(days.slice(start - around, start)),
     after = sum(days.slice(end + 1, end + 1 + around));
   if (after < 20 || after < before * 1.25) return;
@@ -210,16 +218,22 @@ function rhythm({ year, days, total }: Year): Finding | undefined {
     return { ...base, strength: 0.25 + 0.45 * clamp((work / Math.max(rest, work / 12) - 2.5) / 8) };
   const day = means.indexOf(Math.max(...means)),
     others = mean([0, 1, 2, 3, 4, 5, 6].filter((d) => d !== day));
-  if (means[day] > others * 1.5 && sums[day] >= 40)
+  const alone = means.filter((n) => n >= means[day]).length === 1;
+  if (alone && means[day] > others * 1.5 && sums[day] >= 40)
     return { ...base, day, others, strength: 0.3 + 0.4 * clamp((means[day] / others - 1.5) / 1.5) };
 }
 const hour = (h: number) => (h + 24) % 24;
 const three = (hours: number[], h: number) => hours[h] + hours[hour(h + 1)] + hours[hour(h + 2)];
-const busiest = (hours: number[]) => {
-  const all = hours.map((_, h) => three(hours, h));
-  return all.indexOf(Math.max(...all));
-};
 const apartHours = (a: number, b: number) => Math.min(hour(a - b), hour(b - a));
+// The busiest three hours. Windows that overlap can tie, and the middle one stands for them.
+// Ties further apart have no busiest window.
+function busiest(hours: number[]) {
+  const all = hours.map((_, h) => three(hours, h)),
+    most = Math.max(...all),
+    tied = all.flatMap((n, h) => (n === most ? [h] : []));
+  const middle = tied.find((h) => tied.every((other) => apartHours(h, other) < 2));
+  return middle === undefined ? undefined : { middle, tied };
+}
 function clock({ hours, total }: Year): Finding | undefined {
   if (total < 100) return;
   const near = (h: number) => hours[hour(h - 1)] + hours[h] + hours[hour(h + 1)];
@@ -232,8 +246,18 @@ function clock({ hours, total }: Year): Finding | undefined {
   const [a, b] = [first, second].sort((x, y) => x - y);
   const between = Array.from({ length: b - a - 1 }, (_, i) => a + 1 + i),
     outside = Array.from({ length: 23 - (b - a) }, (_, i) => hour(b + 1 + i));
+  // A third peak as high as the second, with a low on both sides of it.
+  const falls = (list: number[], n: number) => list.some((h) => hours[h] <= 0.62 * n);
+  const third = [between, outside].some((list) =>
+    list.some(
+      (h, i) =>
+        hours[h] >= hours[second] &&
+        falls(list.slice(0, i), hours[h]) &&
+        falls(list.slice(i + 1), hours[h]),
+    ),
+  );
   const least = (list: number[]) => list.reduce((x, y) => (hours[y] < hours[x] ? y : x), list[0]);
-  if (between.length > 3 && outside.length > 3 && hours[second] >= 0.45 * hours[first]) {
+  if (!third && between.length > 3 && outside.length > 3 && hours[second] >= 0.45 * hours[first]) {
     const low = least(between),
       wide = Math.min(near(low), near(least(outside))) / near(second);
     if (near(low) <= 0.62 * near(second) && near(least(outside)) <= 0.62 * near(second))
@@ -252,7 +276,8 @@ function clock({ hours, total }: Year): Finding | undefined {
   // Eleven of 24 hours hold 46% of an even day, so half is not yet a habit.
   if (share < 0.55) return;
   const strength = 0.3 + 0.5 * clamp((share - 0.55) / 0.4);
-  return { kind: "clock", mode: "late", strength, hours, peaks: [first], low: 0, share };
+  const peaks = hours.flatMap((n, h) => (n === hours[first] ? [h] : []));
+  return { kind: "clock", mode: "late", strength, hours, peaks, low: 0, share };
 }
 function weekend({ detail }: Year): Finding | undefined {
   if (!detail) return;
@@ -260,9 +285,12 @@ function weekend({ detail }: Year): Finding | undefined {
   const hours = add(detail.grid.slice(0, 5)),
     rest = add(detail.grid.slice(5));
   if (sum(rest) < 40 || sum(hours) < 80) return;
-  const usual = busiest(hours),
-    moved = busiest(rest),
-    away = apartHours(usual, moved);
+  const weekdays = busiest(hours),
+    weekends = busiest(rest);
+  if (!weekdays || !weekends) return;
+  const usual = weekdays.middle,
+    moved = weekends.middle,
+    away = Math.min(...weekdays.tied.flatMap((a) => weekends.tied.map((b) => apartHours(a, b))));
   const here = { n: three(rest, moved), of: sum(rest) },
     there = { n: three(hours, moved), of: sum(hours) };
   if (away < 3 || rate(here) - rate(there) < 0.1 || !apart(here, there)) return;
@@ -278,13 +306,12 @@ function weekend({ detail }: Year): Finding | undefined {
   };
 }
 
-type Months = { from?: number; to?: number; total: number };
 // Two leaders in a row, each for several recorded months. A month without a clear leader ends a run.
 function handoff(
   subject: "model" | "tool",
   lead: (string | undefined)[],
   totals: number[],
-  at: (name: string, month: number) => { n?: number; seen: number },
+  at: (name: string, month: number) => Range & { seen: number },
   least: number,
 ): Finding | undefined {
   type Run = { name?: string; months: number[] };
@@ -303,22 +330,24 @@ function handoff(
       { name: to } = next;
     const size = (run: Run) => sum(run.months.map((m) => totals[m]));
     if (size(previous) < least || size(next) < least) continue;
-    const share = (run: Run) => {
-      const count = (name: string) => {
-        const list = run.months.map((m) => at(name, m).n);
-        return list.every((n) => n !== undefined) ? sum(list) / size(run) : undefined;
-      };
-      const a = count(from),
-        b = count(to);
-      return a === undefined || b === undefined ? undefined : { from: a, to: b };
+    const share = (run: Run, name: string): Range => {
+      const list = run.months.map((m) => at(name, m)),
+        high = sum(list.map((r, i) => Math.min(r.high, totals[run.months[i]])));
+      return { low: sum(list.map((r) => r.low)) / size(run), high: high / size(run) };
     };
-    const before = share(previous),
-      after = share(next);
-    const moved = before && after ? after.to - before.to : 0.2;
-    if (moved < 0.1) continue;
+    const exact = (run: Run) => {
+      const a = share(run, from),
+        b = share(run, to);
+      return a.low === a.high && b.low === b.high ? { from: a.low, to: b.low } : undefined;
+    };
+    // The smallest rise that the counts allow has to pass both limits.
+    const had = share(previous, to),
+      took = share(next, to),
+      moved = took.low - had.high;
+    const part = (run: Run, share: number) => ({ n: share * size(run), of: size(run) });
+    if (moved < 0.1 || !apart(part(previous, had.high), part(next, took.low))) continue;
     const strength = 0.4 + 0.45 * clamp(moved / 0.6) + 0.1 * clamp((next.months.length - 3) / 5);
     if (best && best.strength >= strength) continue;
-    const pairs: Months[] = totals.map((total, m) => ({ from: at(from, m).n, to: at(to, m).n, total }));
     best = {
       kind: "handoff",
       strength,
@@ -332,9 +361,13 @@ function handoff(
       last: i === runs.length - 1,
       reign: next.months.length,
       months: totals.map((total, m) => ({ from: at(from, m).seen, to: at(to, m).seen, total })),
-      cut: pairs.some((p) => p.total && (p.from === undefined || p.to === undefined)),
-      before,
-      after,
+      cut: totals.some(
+        (total, m) => total && [from, to].some((name) => at(name, m).low < at(name, m).high),
+      ),
+      before: exact(previous),
+      after: exact(next),
+      had,
+      took,
     };
   }
   return best;
@@ -354,7 +387,7 @@ function models(y: Year, unknown?: (id: string) => string, unnamed?: string) {
     monthTotals(y),
     (name, m) => {
       const span = spans.labels.get(name)?.[m];
-      return { n: span ? known(span) : 0, seen: drawn(span) ?? 0 };
+      return { low: span?.low ?? 0, high: span?.high ?? 0, seen: drawn(span) ?? 0 };
     },
     50,
   );
@@ -371,7 +404,7 @@ function tools({ detail }: Year) {
   });
   const at = (name: string, m: number) => {
     const n = rows[names.indexOf(name)][m];
-    return { n, seen: n };
+    return { low: n, high: n, seen: n };
   };
   return handoff("tool", lead, totals, at, 20);
 }
@@ -380,7 +413,8 @@ function task({ detail }: Year, { model, unnamed }: Names): Finding | undefined 
   const { models: ids, counts, rest } = detail.tasks;
   const rows = new Map<string, number[]>();
   for (const [i, id] of ids.entries()) {
-    const name = model(id),
+    // Models without a public name stay apart, so an export finds the same winners as the story.
+    const name = model(id) === unnamed ? id : model(id),
       row = rows.get(name);
     rows.set(
       name,
@@ -391,7 +425,7 @@ function task({ detail }: Year, { model, unnamed }: Names): Finding | undefined 
     total = sum(totals);
   let best: (Finding & { kind: "task" }) | undefined;
   for (const [name, row] of rows) {
-    if (name === unnamed || sum(row) < 40) continue;
+    if (model(name) === unnamed || sum(row) < 40) continue;
     for (const [k, kind] of kinds.entries()) {
       if (kind === "Other" || totals[k] < 25 || row[k] < 15) continue;
       const inside = { n: row[k], of: totals[k] },
@@ -399,7 +433,9 @@ function task({ detail }: Year, { model, unnamed }: Names): Finding | undefined 
       const more = rate(inside) - rate(outside);
       // The largest share of a request, and well above the model's share of everything else.
       if (more < 0.15 || !outside.of || !apart(inside, outside)) continue;
-      if ([...rows].some(([other, r]) => other !== name && r[k] >= row[k])) continue;
+      // One unlisted model may hold all of the rest.
+      if (rest[k] >= row[k] || [...rows].some(([other, r]) => other !== name && r[k] >= row[k]))
+        continue;
       const strength = 0.4 + 0.5 * clamp((more - 0.15) / 0.4);
       if (best && best.strength >= strength) continue;
       const others = kinds
@@ -420,7 +456,7 @@ function task({ detail }: Year, { model, unnamed }: Names): Finding | undefined 
   }
   return best;
 }
-function project({ detail }: Year, history: boolean): Finding | undefined {
+function project({ year, days, detail }: Year, history: boolean): Finding | undefined {
   if (!detail) return;
   const { names, weeks, rest } = detail.projects,
     least = history ? 12 : 40;
@@ -430,6 +466,7 @@ function project({ detail }: Year, history: boolean): Finding | undefined {
   const first = all.findIndex(Boolean),
     last = all.findLastIndex(Boolean);
   if (last - first < 9) return;
+  const seen = days.findLastIndex(Boolean);
   let best: Finding | undefined;
   const keep = (f: Finding) => {
     if (!best || f.strength > best.strength) best = f;
@@ -458,6 +495,7 @@ function project({ detail }: Year, history: boolean): Finding | undefined {
         count: after,
         total,
         led: 0,
+        until: weekDays(year, w).start + 55 > seen ? seen : undefined,
         lanes,
       });
     }
@@ -474,7 +512,9 @@ function project({ detail }: Year, history: boolean): Finding | undefined {
     if (share > 0.3) continue;
     const led = row
       .slice(start, end + 1)
-      .filter((n, i) => weeks.every((other) => other === row || other[start + i] < n)).length;
+      .filter(
+        (n, i) => rest[start + i] < n && weeks.every((other) => other === row || other[start + i] < n),
+      ).length;
     if (led < width / 2) continue;
     keep({
       kind: "project",

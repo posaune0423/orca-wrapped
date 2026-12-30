@@ -53,6 +53,7 @@ export function clock(f: Of<"clock">, told: Told): Plate {
           });
           pen.rect(box.x, base + 4 * k, box.w, 3, ground.line, stage(beat, 0.2));
           axis(pen, box, box.y + box.h, stage(beat, 0.3));
+          let end = 0;
           for (const h of f.mode === "twice" ? [...f.peaks, f.low] : f.peaks) {
             const text = fmt(f.hours[h]),
               style = { size: 48 * k, weight: 800, align: "center" as const },
@@ -62,13 +63,11 @@ export function clock(f: Of<"clock">, told: Told): Plate {
                 f.mode === "twice" && h === f.low
                   ? Math.max(...f.hours.slice(h - 1, h + 2))
                   : f.hours[h],
-              middle = box.x + (h + 0.44) * step;
-            pen.text(
-              text,
-              Math.max(box.x + half, Math.min(middle, box.x + box.w - half)),
-              base - tall(high) - 18 * k,
-              { ...style, alpha: stage(beat, 0.68) },
-            );
+              middle = Math.max(box.x + half, Math.min(box.x + (h + 0.44) * step, box.x + box.w - half));
+            // Tied hours can be neighbors, with room for one number.
+            if (f.mode === "late" && middle - half < end) continue;
+            end = middle + half + 8 * k;
+            pen.text(text, middle, base - tall(high) - 18 * k, { ...style, alpha: stage(beat, 0.68) });
           }
         },
       };

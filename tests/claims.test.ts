@@ -71,8 +71,7 @@ test("requests by model add up every ID of a model before the list is cut", () =
     expect(only(found, "task")).toMatchObject({ model: "GPT-6", inside: { n: 75, of: 115 } });
 });
 test("a project leads only the weeks in which no unlisted project could be ahead", () => {
-  expect(words(only(story(skewed.hiddenProject()), "project"))).not.toMatch(/led your projects/);
-  expect(words(only(story(skewed.hiddenProject()), "project"))).toBe("");
+  expect(everything(skewed.hiddenProject())).not.toMatch(/led (?:your|my) projects/);
 });
 
 test("the annual list adds up the IDs of a model before it ranks them, in old and new reports", () => {
@@ -181,7 +180,7 @@ test("light type on the page of a new leader stands on ink, also beside blank mo
 
 test("a return counts eight weeks only when eight weeks were recorded", () => {
   const late = words(only(story(skewed.lateReturn()), "project"));
-  expect(late).toContain("then 37 prompts from Dec 28–31, where the records end.");
+  expect(late).toContain("then 37 prompts from Dec 28–30, where the records end.");
   const cut = words(only(story(skewed.cutReturn()), "project"));
   expect(cut).toContain("then 37 prompts from Jun 29 – Jul 1, where the records end.");
   expect(words(only(story(skewed.fullReturn()), "project"))).toContain("in the next eight weeks.");
@@ -205,21 +204,35 @@ test("a change of leader must be larger than chance, for models and agents", () 
   expect(words(only(story(many), "handoff"))).toContain("It took 56% of your prompts in Mar–May");
 });
 
+// The lists of 0.3.1, which were cut to ten IDs before the IDs of one model were added up.
+function uncombined(report: Report, batches: Batch[]) {
+  const old = legacy(report),
+    y = old.years[0];
+  const top = (list: Batch[]) => {
+    const totals = new Map<string, number>();
+    for (const { model, n } of list) if (model && n) totals.set(model, (totals.get(model) ?? 0) + n);
+    return [...totals].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  };
+  y.models = top(batches);
+  y.months = y.months.map((_, m) => top(batches.filter((b) => b.month === m)));
+  return old;
+}
 test("no claim about models contradicts the full record, however much a report leaves out", () => {
   let seed = 23;
   const random = (n: number) => {
     seed = (seed * 16807) % 2147483647;
     return seed % n;
   };
-  const names = ["GPT-5", "GPT-6", "Opus 5", ...Array.from({ length: 11 }, (_, i) => `example-${i}`)];
+  const names = ["GPT-5", "GPT-6", "Opus 5", ...Array.from({ length: 9 }, (_, i) => `example-${i}`)];
   const ids: Record<string, string[]> = {
     "GPT-5": ["gpt-5", "openai/gpt-5"],
     "GPT-6": ["gpt-6", "openai/gpt-6"],
     "Opus 5": ["opus-5", "claude-opus-5"],
   };
   let winners = 0,
-    leads = 0;
-  for (let round = 0; round < 80; round++) {
+    leads = 0,
+    bounded = 0;
+  for (let round = 0; round < 60; round++) {
     const batches: Batch[] = [],
       truth: { name: string; month: number; review: boolean; n: number }[] = [];
     for (let month = 0; month < 6; month++)
@@ -227,7 +240,7 @@ test("no claim about models contradicts the full record, however much a report l
         for (const review of [true, false]) {
           const top = name === (month < 2 ? "GPT-5" : "GPT-6"),
             fan = name === names[round % 5];
-          const n = random(top ? 50 : review && fan ? 24 : 9);
+          const n = top ? 15 + random(35) : random(review && fan ? 90 : 6);
           if (n) truth.push({ name, month, review, n });
           for (const [i, model] of (ids[name] ?? [name]).entries()) {
             const part = ids[name] ? (i ? Math.floor(n / 3) : n - Math.floor(n / 3)) : n;
@@ -236,12 +249,13 @@ test("no claim about models contradicts the full record, however much a report l
         }
     const count = (match: (t: (typeof truth)[number]) => boolean) =>
       sum(truth.filter(match).map((t) => t.n));
-    const report = logs(batches);
+    const report = logs(batches),
+      old = uncombined(report, batches);
     const annual = names
       .map((name): [string, number] => [name, count((t) => t.name === name)])
       .sort((a, b) => b[1] - a[1]);
     expect(tables(report.years[0])[0].rows[0]).toEqual(annual[0]);
-    for (const found of [story(report), film(report)]) {
+    for (const found of [report, old].flatMap((r) => [story(r), film(r)])) {
       const task = only(found, "task");
       if (task?.task === kinds[0]) {
         winners++;
@@ -252,6 +266,7 @@ test("no claim about models contradicts the full record, however much a report l
       const lead = only(found, "handoff");
       if (!lead) continue;
       leads++;
+      if (!lead.after) bounded++;
       const share = (from: number, to: number) => {
         const inside = (t: { month: number }) => t.month >= from && t.month <= to;
         return { n: count((t) => inside(t) && t.name === lead.to), of: count(inside) };
@@ -265,4 +280,6 @@ test("no claim about models contradicts the full record, however much a report l
   }
   expect(winners).toBeGreaterThan(10);
   expect(leads).toBeGreaterThan(30);
+  // Some of them rest on a lowest and a highest share alone.
+  expect(bounded).toBeGreaterThan(5);
 });

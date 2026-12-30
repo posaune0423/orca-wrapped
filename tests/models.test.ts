@@ -61,13 +61,15 @@ test("a share the report cannot prove is left out, never called zero", () => {
   expect(y.months.slice(2, 5).flatMap((list) => list.map(([name]) => name))).not.toContain("GPT-5");
   const scene = handoff(y);
   expect(scene?.title).toBe("GPT-6 took over in March and kept the lead.");
-  expect(scene?.copy).toBe("It led your prompts for 3 months in a row, Mar–May. GPT-5 led in Jan–Feb.");
+  expect(scene?.copy).toBe(
+    "It led your prompts for 3 months in a row, Mar–May, with at least 57%. In Jan–Feb it had 0% and GPT-5 led.",
+  );
   expect(scene?.detail).toContain("and months without a count");
   // The picture names both periods. Only the first has shares the report can prove.
   const texts = scene ? render(scene.plate).texts : [];
   expect(texts).toContain("Jan–Feb");
   expect(texts).toContain("Mar–May");
-  expect(texts.filter((text) => text.includes("%"))).toEqual(["100%"]);
+  expect(texts.filter((text) => text.endsWith("%"))).toEqual(["100%"]);
 });
 
 test("no leader is named when prompts outside the top ten could change the order", () => {

@@ -1,7 +1,7 @@
 import { monthTotals } from "./findings";
 import { category, count, dayName, fmt, monthName, phraseLabel, rangeName } from "./labels";
 import { drawn, known, leaders } from "./monthly";
-import { modelMonths, privateNames } from "./recap";
+import { modelBreakdown, modelMonths, privateNames } from "./recap";
 import { unitName } from "./share";
 import { idle, longestRun, type Row, sum, weekday, type Year } from "./stats";
 import { hourName } from "./tell";
@@ -90,12 +90,15 @@ export function tables(y: Year): Table[] {
   });
   const week = Array<number>(7).fill(0);
   for (const [day, n] of y.days.entries()) week[weekday(y.year, day)] += n;
-  const tools = y.detail?.tools;
+  const tools = y.detail?.tools,
+    { models = [], monthly } = modelBreakdown(y, 10, privateNames.model),
+    // A full list can hide another ID of a model, unless the months prove its count.
+    least = y.models.length === 10 && !monthly;
   const list: Table[] = [
     {
       title: "Models",
-      rows: merged(y.models, privateNames.model),
-      note: "Prompts with a known model, up to ten names",
+      rows: models,
+      note: `${least ? "At least this many prompts" : "Prompts"} with a known model, up to ten names`,
     },
     { title: "Leading model by month", rows: lead, note: "Months with a certain leader" },
     {

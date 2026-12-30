@@ -7,7 +7,8 @@
 - Keep every annual measure and full list on one page, **All numbers**.
 - Count more in the importer and the panel: weekday by hour, project weeks, agents by month, requests by model, and monthly request types, wording, prompt length and chats. Reports stay at version 1 and hold no prompt text. Older reports still open and get the findings that their counts support.
 - Extend the film from 12 to 15 seconds. The default stays anonymous, with equal bands and no dates. **Dated activity** and **Models and requests** now add findings. The longest chat span is no longer exported.
-- Keep flat colors exact in every GIF frame.
+- Add up the IDs of one model before a list is cut to ten names, in new reports and on the page of numbers.
+- Keep the flat inks exact in every GIF frame. Blended edges use the nearest palette color.
 
 ## 0.3.1 (2026-12-29)
 

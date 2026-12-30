@@ -10,7 +10,7 @@ The year prints day by day. Each day is one band, as thick as its prompt count, 
 
 | Finding | Form | What sets position and size |
 | --- | --- | --- |
-| Half of the year | Two stacks | The largest days that together hold half of the prompts, above all other days |
+| Half of the year | Two stacks | The fewest days that reach half of the prompts, above all other days. The title states their real share |
 | Busiest week | Seven columns | Prompts per day. A line marks the daily average of a median week |
 | Gap | Empty space | Two weeks on each side of the days without a record |
 | Weekdays | Letters | Letter height is the average per calendar day |
@@ -33,17 +33,19 @@ Every rule asks for enough records and a clear size. Shares must also differ by 
 | --- | --- |
 | Half of the year | 20 active days and 60 prompts. The busiest days that hold half are at most 30% of active days |
 | Busiest week | 8 full weeks with records, 30 prompts that week, 2.2 times the median |
-| Gap | 9 days without a record, unusual for this year, and at least 1.25 times as many prompts in the two weeks after as in the two before |
-| Weekdays | 42 days and 80 prompts. Weekends at 1.25 times weekdays, weekdays at 2.5 times weekends, or one day at 1.5 times the rest |
-| Hours | 100 prompts. Two peaks at least five hours apart with a clear low between them, or 55% after 6 pm |
+| Gap | 9 days without a record, unusual for this year, and at least 1.25 times as many prompts in the two weeks after as in the two before. Both must lie inside the records |
+| Weekdays | 42 days and 80 prompts. Weekends at 1.25 times weekdays, weekdays at 2.5 times weekends, or one day alone at 1.5 times the rest |
+| Hours | 100 prompts. Two peaks at least five hours apart with a clear low between them and no third one as high, or 55% after 6 pm |
 | Weekend clock | 40 weekend and 80 weekday prompts. The busiest three hours move by at least three hours |
-| New leader | Two recorded months of one outright leader, then three of another. 50 prompts on each side, or 20 session starts for agents. A rise of 10 points |
-| Task and model | 25 requests of one kind, 15 of them to one model, and 15 points above its share of other requests |
+| New leader | Two recorded months of one outright leader, then three of another. 50 prompts on each side, or 20 session starts for agents. A rise of 10 points and three standard errors, even with the lowest and highest counts that the report allows |
+| Task and model | 25 requests of one kind, 15 of them to one model, and 15 points above its share of other requests. More than any other model, and more than all unlisted models together |
 | Project return | Five weeks away while other projects went on, with enough prompts before and after |
-| Project focus | 60% of a project in at most 30% of the recorded weeks |
+| Project focus | 60% of a project in at most 30% of the recorded weeks. It leads at least half of them, also against all unlisted projects together |
 | Request mix, wording | 80 prompts in each half and a move of 8 points. Wording must also change by half |
 | Prompt length | 80 prompts in each half. The share over 200 characters moves by 10 points and by half |
 | Turns per chat | 12 chats in each half and 1.6 times as many prompts per chat |
+
+Tied hours or days never show a shift or a favorite. Months without a record are named, never counted as months in a row. A return says where the records end when fewer than eight weeks follow it. When a report proves only a lowest or highest share, the page says “at least” or “at most”.
 
 Findings are ranked by the size of the change. A story shows six at most, and one kind of record cannot fill it. Wording says the least about the work, so it only fills an empty place. A page of numbers holds every annual measure and list, with or without findings.
 
@@ -55,7 +57,7 @@ The opening takes about four seconds and other pages under two. When two pages a
 
 The player and local encoders draw the same pages. The film lasts 15 seconds: the opening, up to four pages and the anonymous card. Its first and last frames match, so the loop has no cut. Without opt-ins, active days are equal bands in no order, so two reports for one year with the same three totals give the same film. Hours, projects, wording and unknown names have no choice and never reach a frame.
 
-Only complete IDs from a fixed table can supply a public model name, and agents come from a fixed list. Every other ID counts as **Other**, which can neither lead nor win a request. The same aliases are grouped in annual and monthly counts. The report keeps ten raw IDs per list. If a full annual list misses aliases from smaller months, the combined monthly list can replace it when it covers every annual group and fits the prompt total. The two lists never add together. A monthly list also keeps ten IDs, so a missing ID is not a zero. Its count has limits: the last listed row, the prompts of that month without a listed model, and the ID's own count for the year. A count is used only when those limits leave one value. A leader is named only when no unlisted model could have passed it. When a film has no change of model to show, it can show up to three recognized models and four request categories instead. The caption and PNG stay aggregate-only.
+Only complete IDs from a fixed table can supply a public model name, and agents come from a fixed list. Every other ID counts as **Other**, which can neither lead nor win a request. The same aliases are grouped in annual and monthly counts. New reports add up the IDs of one public model, under the ID used most that year, before they keep ten rows per list. Reports from before 0.4.0 kept ten raw IDs. If a full annual list misses aliases from smaller months, the combined monthly list can replace it when it covers every annual group and fits the prompt total. The two lists never add together. A monthly list also keeps ten IDs, so a missing ID is not a zero. Its count has limits: the last listed row, the prompts of that month without a listed model, and the ID's own count for the year. A count is used only when those limits leave one value. A leader is named only when no unlisted model could have passed it. When a film has no change of model to show, it can show up to three recognized models and four request categories instead. The caption and PNG stay aggregate-only.
 
 ## Report format
 

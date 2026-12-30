@@ -1,3 +1,5 @@
+import { modelName } from "./models";
+
 export type Row = [string, number];
 export type Year = {
   year: number;
@@ -105,6 +107,16 @@ function bump(map: Counter, key?: string) {
 function rank(map: Counter): Row[] {
   return [...map].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
 }
+// Adds up the entries whose keys mean the same.
+function joined<T>(map: Map<string, T>, key: (id: string) => string, add: (a: T, b: T) => T) {
+  const all = new Map<string, T>();
+  for (const [id, value] of map) {
+    const name = key(id),
+      other = all.get(name);
+    all.set(name, other === undefined ? value : add(other, value));
+  }
+  return all;
+}
 function line(map: Map<string, number[]>, key: string, length: number) {
   let row = map.get(key);
   if (!row) {
@@ -203,9 +215,18 @@ export class Bucket {
     times.push(date.getTime());
     this.sessions.set(session, times);
   }
-  private detail(longest: Detail["longest"]): Detail {
+  // A model can be logged under several IDs. All of them count under the one used most this year,
+  // so no list is cut before the counts of a model are added up.
+  private sameModel() {
+    const ids = new Map<string, string>();
+    for (const [id] of [...this.models].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
+      const name = modelName(id);
+      if (name && !ids.has(name)) ids.set(name, id);
+    }
+    return (id: string) => ids.get(modelName(id) ?? "") ?? id;
+  }
+  private detail(longest: Detail["longest"], tasks: ReturnType<typeof top>): Detail {
     const projects = top(this.weeks, 6, weeksIn(this.year)),
-      tasks = top(this.tasks, 8, kinds.length),
       tools = top(this.tools, toolNames.length, 12);
     return {
       grid: this.grid,
@@ -232,20 +253,23 @@ export class Bucket {
         best = { day: dayIndex(new Date(times[first])), prompts: i - first + 1 };
       }
     }
+    const id = this.sameModel(),
+      add = (a: number, b: number) => a + b;
+    const tasks = joined(this.tasks, id, (a, b) => a.map((n, i) => n + b[i]));
     return {
       year: this.year,
       total: this.total,
       days: this.days,
       hours: this.hours,
-      models: rank(this.models),
-      months: this.months.map(rank),
+      models: rank(joined(this.models, id, add)),
+      months: this.months.map((month) => rank(joined(month, id, add))),
       repos: rank(this.repos),
       categories: rank(this.categories),
       phrases: rank(this.phrases),
       longest: longest ? Math.ceil(longest / 60000) : null,
       commits: null,
       prs: null,
-      detail: this.detail(best),
+      detail: this.detail(best, top(tasks, 8, kinds.length)),
     };
   }
 }

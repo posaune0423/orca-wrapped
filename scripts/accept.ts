@@ -7,6 +7,7 @@ import { sample } from "../src/demo";
 import { edge } from "../src/pen";
 import { Collection, type Report } from "../src/stats";
 import { even, legacy, sidebar, sparse, sprinter, weekender } from "../tests/profiles";
+import { crowdedHoles, cutAliases, lateReturn, oneDay, saturdays, tiedHour } from "../tests/skewed";
 
 type Word = { text: string; box: [number, number, number, number]; size: number };
 type Drawn = HTMLCanvasElement & { words?: Word[]; ink?: number; lost?: number };
@@ -688,6 +689,16 @@ try {
         ["even", even()],
         ["sparse", sparse()],
         ["0.3.1 report", single(legacy(sample()))],
+      ]),
+      contrasts([
+        ["one day", oneDay()],
+        ["blank months", crowdedHoles()],
+        ["late return", lateReturn()],
+      ]),
+      contrasts([
+        ["saturdays", saturdays()],
+        ["tied hour", tiedHour()],
+        ["cut lists", cutAliases()],
       ]),
     ],
   };

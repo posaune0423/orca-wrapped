@@ -1,4 +1,4 @@
-import { around, type Finding, type Part, rate, weekDays } from "./findings";
+import { around, type Finding, type Part, type Range, rate, weekDays } from "./findings";
 import {
   category,
   count,
@@ -25,6 +25,12 @@ export function percent(share: number) {
   if (n < 100 && n > 99) return "over 99%";
   return `${Math.round(n)}%`;
 }
+const within = ({ low, high }: Range, end: "low" | "high") =>
+  low === high
+    ? percent(low)
+    : end === "low"
+      ? `at least ${Math.floor(low * 100 + 1e-9)}%`
+      : `at most ${Math.ceil(high * 100 - 1e-9)}%`;
 export const times = (n: number) => (n >= 10 ? fmt(Math.round(n)) : n.toFixed(1).replace(/\.0$/, ""));
 export const hourName = (hour: number) => `${hour % 12 || 12} ${hour % 24 < 12 ? "am" : "pm"}`;
 export const span = ({ from, to }: Pick<Part, "from" | "to">) =>
@@ -56,8 +62,9 @@ export function tell(f: Finding, year: number, one: string, { you, your }: Voice
       const peak = Math.max(...f.days),
         day = dayName(year, f.days.indexOf(peak)),
         tied = f.days.filter((n) => n === peak).length > 1;
+      const share = percent(f.sum / f.total);
       return {
-        title: `Half ${your} ${many} landed on ${count(f.top, "day")}.`,
+        title: `${share === "50%" ? "Half" : `${share} of`} ${your} ${many} landed on ${count(f.top, "day")}.`,
         copy: `That is ${percent(f.top / f.active)} of ${your} ${fmt(f.active)} active days. The other ${fmt(f.active - f.top)} days share the rest.`,
         note: `${tied ? "Busiest days" : `Busiest day, ${day}`}: ${count(peak, one)}`,
       };
@@ -89,6 +96,12 @@ export function tell(f: Finding, year: number, one: string, { you, your }: Voice
           copy: `${mean(f.means[f.day])} ${many} on average, against ${mean(f.others ?? 0)} on the other days.`,
           note,
         };
+      if (weekend === all)
+        return {
+          title: `${You} left weekdays empty.`,
+          copy: `All ${count(all, one)} fell on weekends.`,
+          note,
+        };
       if (!weekend)
         return {
           title: `${You} left weekends empty.`,
@@ -108,21 +121,33 @@ export function tell(f: Finding, year: number, one: string, { you, your }: Voice
           };
     }
     case "clock": {
-      if (f.mode === "late")
+      const [a, b] = f.peaks;
+      if (f.mode === "late") {
+        const top = fmt(f.hours[a]);
         return {
           title: `${percent(f.share)} of ${your} ${many} came after 6 pm.`,
-          copy: `${hourName(f.peaks[0])} was the busiest hour, with ${fmt(f.hours[f.peaks[0]])}.`,
+          copy:
+            f.peaks.length > 2
+              ? `${f.peaks.length} hours tied as the busiest, with ${top} each.`
+              : b === undefined
+                ? `${hourName(a)} was the busiest hour, with ${top}.`
+                : `${hourName(a)} and ${hourName(b)} were the busiest hours, with ${top} each.`,
           note: "6 pm to 5 am, local time",
         };
-      const [a, b] = f.peaks;
+      }
+      // An hour beside a peak can be just as busy.
+      const flat = f.peaks.some((h) =>
+        f.hours.some((n, i) => [1, 23].includes(Math.abs(i - h)) && n === f.hours[h]),
+      );
       return {
-        title: `${Your} day peaked twice, at ${hourName(a)} and ${hourName(b)}.`,
+        title: `${Your} day peaked twice, ${flat ? "around" : "at"} ${hourName(a)} and ${hourName(b)}.`,
         copy: `${fmt(f.hours[a])} and ${fmt(f.hours[b])} ${many}. In between, ${hourName(f.low)} fell to ${fmt(f.hours[f.low])}.`,
         note: "Whole year, local time",
       };
     }
     case "weekend": {
-      const later = (f.moved - f.usual + 24) % 24 <= 12;
+      // A day runs from 4 am, so an hour after midnight is late.
+      const later = (f.moved + 20) % 24 > (f.usual + 20) % 24;
       return {
         title: `On weekends, ${your} clock ran ${later ? "later" : "earlier"}.`,
         copy: `The busiest three hours moved from ${threeHours(f.usual)} to ${threeHours(f.moved)}. That window held ${percent(f.share)} of weekend ${many} and ${percent(f.usualShare)} on weekdays.`,
@@ -131,19 +156,24 @@ export function tell(f: Finding, year: number, one: string, { you, your }: Voice
     }
     case "handoff": {
       const month = monthName(f.month),
-        kept = f.last && f.reign > 2;
-      const lead = `It led ${your} ${many} for ${f.reign} months in a row`,
+        // Months without a record lie between two recorded ones.
+        holes = f.end - f.month + 1 > f.reign,
+        late = f.month - f.until > 1,
+        blank = f.months.slice(f.start, f.end + 1).some((m) => !m.total);
+      const lead = holes ? `in ${f.reign} recorded months` : `for ${f.reign} months in a row`,
         now = span({ from: f.month, to: f.end }),
         then = span({ from: f.start, to: f.until });
       const move = (a: number, b: number) =>
         `${b < a ? "fell" : "rose"} from ${percent(a)} to ${percent(b)}`;
       return {
-        title: `${f.to} took over in ${month}${kept ? " and kept the lead" : ""}.`,
+        title: late
+          ? `${f.to} had taken over by ${month}.`
+          : `${f.to} took over in ${month}${f.last && !holes ? " and kept the lead" : ""}.`,
         copy:
           f.before && f.after
             ? `It took ${percent(f.after.to)} of ${your} ${many} in ${now}, against ${percent(f.before.to)} in ${then}. ${f.from} ${move(f.before.from, f.after.from)}.`
-            : `${lead}, ${now}. ${f.from} led in ${then}.`,
-        note: `One column per month. Gray is every other ${f.subject === "tool" ? "agent" : "model"}${f.cut ? ", and months without a count" : ""}`,
+            : `It led ${your} ${many} ${lead}, ${now}, with ${within(f.took, "low")}. In ${then} it had ${within(f.had, "high")} and ${f.from} led.`,
+        note: `One column per month. Gray is every other ${f.subject === "tool" ? "agent" : "model"}${f.cut ? ", and months without a count" : ""}${blank ? ". Blank months have no record" : ""}`,
       };
     }
     case "task": {
@@ -158,10 +188,11 @@ export function tell(f: Finding, year: number, one: string, { you, your }: Voice
       const weeks = f.end - f.start + 1,
         first = weekDays(year, f.start).start,
         last = weekDays(year, f.end).end;
+      const back = f.until === undefined ? 0 : weekDays(year, f.end + 1).start;
       if (f.mode === "return")
         return {
           title: `${You} came back to ${f.name} after ${weeks} weeks.`,
-          copy: `Nothing there from ${rangeName(year, first, last)}, then ${count(f.count, one)} in the next eight weeks.`,
+          copy: `Nothing there from ${rangeName(year, first, last)}, then ${count(f.count, one)} ${f.until === undefined ? "in the next eight weeks" : `from ${rangeName(year, back, f.until)}, where the records end`}.`,
           note: "Other projects went on in the meantime",
         };
       return {

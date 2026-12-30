@@ -37,11 +37,13 @@ export function half(f: Of<"half">, told: Told): Plate {
           from: "left",
         };
       });
-      const upper = (sheet.h - parting) * split,
-        lower = sheet.h - parting - upper;
+      const upper = (sheet.h - parting) * split;
+      // A short stack gets one line of type at the foot of the page, and the label above makes room.
+      const line = 60 * k,
+        room = Math.max(line, sheet.h - parting - upper);
       const parts = [
-        { n: f.top, y: sheet.y, h: upper },
-        { n: f.active - f.top, y: sheet.y + upper + parting, h: lower },
+        { n: f.top, y: sheet.y, h: sheet.h - parting - room },
+        { n: f.active - f.top, y: sheet.y + sheet.h - room, h: room },
       ];
       return {
         cells,
@@ -50,9 +52,15 @@ export function half(f: Of<"half">, told: Told): Plate {
           words(beat);
           parts.forEach(({ n, y, h }, i) => {
             const text = fmt(n),
-              style = { ...figure(700 * k), max: side - 34 * k },
+              max = side - 34 * k,
+              style = { ...figure(700 * k), max },
               size = Math.min(pen.fit(text, style), (h - 70 * k) / 0.72),
               alpha = stage(beat, 0.5 + i * 0.12);
+            if (size < 60 * k) {
+              const name = { size: 40 * k, weight: 750, max, alpha };
+              pen.text(count(n, "day"), box.x, i ? y + h - 10 * k : y + 36 * k, name);
+              return;
+            }
             const cap = pen.cap({ ...style, size });
             pen.text(text, box.x, y + cap, { ...figure(size), alpha });
             pen.text(count(n, "day", false), box.x, y + cap + 46 * k, {

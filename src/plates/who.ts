@@ -21,21 +21,47 @@ export function handoff(f: Of<"handoff">, told: Told): Plate {
         n = last - first + 1,
         cut = 26 * k,
         step = (box.w - cut) / n,
-        roof = box.y + 62 * k,
-        base = box.y + box.h - 50 * k,
-        height = base - roof;
+        base = box.y + box.h - 50 * k;
       const monthX = (m: number) => box.x + (m - first) * step + (m >= f.month ? cut : 0);
       const used = f.months.flatMap(({ from, to, total }, m) =>
         total ? [{ m, from: from / total, to: to / total }] : [],
       );
-      const sides = [
-        { start: f.start, end: f.until, share: f.before, lead: "from" as const },
-        { start: f.month, end: f.end, share: f.after, lead: "to" as const },
-      ].map((s) => ({ ...s, x: monthX(s.start), w: monthX(s.end) + step - monthX(s.start) }));
       const names = { from: f.from, to: f.to },
         color = { from: inks.black, to: inks.white };
       const pad = 20 * k,
         line = { size: 40 * k, weight: 800 };
+      const sides = [
+        { start: f.start, end: f.until, share: f.before, lead: "from" as const },
+        { start: f.month, end: f.end, share: f.after, lead: "to" as const },
+      ].map((s) => {
+        // The longest run of recorded months carries the type.
+        const runs: number[][] = [];
+        for (const { m } of used)
+          if (m >= s.start && m <= s.end) {
+            const run = runs.at(-1);
+            if (run?.at(-1) === m - 1) run.push(m);
+            else runs.push([m]);
+          }
+        const run = runs.reduce((a, b) => (b.length > a.length ? b : a)),
+          x = monthX(run[0]);
+        const max = monthX(run[run.length - 1]) + step - x - 2 * pad;
+        // The least ink of one side above or below type of this width.
+        const ink = (who: "from" | "to", wide: number) =>
+          Math.min(
+            ...used.filter((u) => run.includes(u.m) && x + pad + wide > monthX(u.m)).map((u) => u[who]),
+          );
+        return { ...s, x: x + pad, max, ink };
+      });
+      // Where the ink is too narrow or too thin for a name, the name goes above the columns.
+      const plain = box.y + 62 * k;
+      const above = sides.map(({ lead, max, ink }) => {
+        const wide = Math.min(max, pen.measure(names[lead], line));
+        return (
+          pen.fit(names[lead], { ...line, max }) < 28 * k || ink(lead, wide) * (base - plain) < 130 * k
+        );
+      });
+      const roof = plain + (above.includes(true) ? 50 * k : 0),
+        height = base - roof;
       return {
         focus: { x: monthX(f.month), y: base - height * 0.4, w: step, h: height * 0.4 },
         over(beat) {
@@ -60,38 +86,49 @@ export function handoff(f: Of<"handoff">, told: Told): Plate {
                 alpha: grow(m),
               });
           const a = stage(beat, 0.62);
-          for (const { start, end, share, lead, x, w } of sides) {
-            const max = w - 2 * pad,
-              top = lead === "from";
-            pen.text(span({ from: start, to: end }), x, box.y + 40 * k, {
+          for (const [i, { start, end, share, lead, x, max, ink: least }] of sides.entries()) {
+            const top = lead === "from",
+              left = monthX(start),
+              w = top ? monthX(f.month) - cut - left : box.x + box.w - left;
+            pen.text(span({ from: start, to: end }), left, box.y + 40 * k, {
               size: 44 * k,
               weight: 800,
               max: w,
               alpha: a,
             });
-            const text = share ? percent(share[lead]) : "",
-              size = pen.fit(text || " ", { ...figure(210 * k), max }),
+            const text = share ? percent(share[lead]) : "";
+            if (above[i]) {
+              const label = { ...line, size: 38 * k, max: w - 40 * k, alpha: a };
+              pen.rect(left, box.y + 60 * k, 28 * k, 28 * k, top ? inks.coral : inks.cobalt, a);
+              pen.text(
+                [names[lead], text].filter(Boolean).join(" "),
+                left + 40 * k,
+                box.y + 88 * k,
+                label,
+              );
+              continue;
+            }
+            const deep = (wide: number) => least(lead, wide) * height - 2 * pad - 60 * k,
+              fitted = pen.fit(text || " ", { ...figure(210 * k), max }),
+              size = Math.min(fitted, deep(Math.min(max, pen.measure(text, figure(fitted)))) / 0.72),
               cap = text ? pen.cap(figure(size)) : 0;
             const y = top ? roof + pad + cap : base - pad - 60 * k;
-            if (text) pen.text(text, x + pad, y, { ...figure(size), color: color[lead], alpha: a });
-            pen.text(names[lead], x + pad, y + 54 * k, { ...line, max, color: color[lead], alpha: a });
+            if (text) pen.text(text, x, y, { ...figure(size), color: color[lead], alpha: a });
+            pen.text(names[lead], x, y + 54 * k, { ...line, max, color: color[lead], alpha: a });
             if (!share) continue;
             // The other side of the same months. Its label is as large as the ink above it allows.
             const other = top ? "to" : "from",
               ink = color[other],
               short = percent(share[other]),
               both = `${names[other]} ${short}`;
-            const thin = (wide: number) =>
-              height *
-              Math.min(
-                ...used.filter((u) => u.m >= start && x + pad + wide > monthX(u.m)).map((u) => u[other]),
-              );
+            const thin = (wide: number) => height * least(other, wide);
             const big = figure(84 * k),
               name = { ...line, size: 36 * k };
-            if (thin(Math.max(pen.measure(short, big), pen.measure(names[other], name))) > 150 * k) {
+            const wide = Math.max(pen.measure(short, big), pen.measure(names[other], name));
+            if (wide <= max && thin(wide) > 150 * k) {
               const at = top ? base - pad - 50 * k : roof + pad + 58 * k;
-              pen.text(short, x + pad, at, { ...big, max, color: ink, alpha: a });
-              pen.text(names[other], x + pad, at + 46 * k, { ...name, max, color: ink, alpha: a });
+              pen.text(short, x, at, { ...big, max, color: ink, alpha: a });
+              pen.text(names[other], x, at + 46 * k, { ...name, max, color: ink, alpha: a });
               continue;
             }
             const label = [both, short].find((t) => {
@@ -99,7 +136,7 @@ export function handoff(f: Of<"handoff">, told: Told): Plate {
               return wide <= max && thin(wide) > 46 * k;
             });
             if (label)
-              pen.text(label, x + pad, top ? base - 11 * k : roof + 44 * k, {
+              pen.text(label, x, top ? base - 11 * k : roof + 44 * k, {
                 ...line,
                 color: ink,
                 alpha: a,
