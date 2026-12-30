@@ -1,43 +1,108 @@
 import { expect, test } from "bun:test";
+import { travel } from "../src/cells";
 import { sample } from "../src/demo";
-import { shine } from "../src/lights";
+import { duration, plateFor, screen, timeline } from "../src/film";
+import { analyze } from "../src/findings";
 import { months } from "../src/labels";
-import { rolling, windowDays } from "../src/plates";
+import { edge, frameFor } from "../src/pen";
+import { type Plate, plateOf } from "../src/plates";
+import { privateNames, recap } from "../src/recap";
+import { Collection, type Report } from "../src/stats";
 import { scenesFor } from "../src/story";
-import { Collection } from "../src/stats";
-import { edge, frameFor, Pen } from "../src/pen";
+import { reader, tell } from "../src/tell";
 import { render } from "./pen";
+import { even, sidebar, sparse, sprinter, weekender } from "./profiles";
 
 // Artwork sizes in CSS pixels, from a small phone to a wide window.
 const sizes = [
+  [320, 326],
   [320, 414],
   [390, 513],
   [480, 446],
   [560, 596],
-  [600, 596],
   [600, 646],
-  [640, 596],
-  [700, 646],
   [768, 626],
   [768, 870],
   [820, 1026],
   [1024, 446],
   [1024, 614],
   [1440, 746],
+  [1920, 900],
 ];
-test("every light has a place and no light disappears at any artwork size", () => {
-  const y = sample().years[0],
-    scenes = scenesFor(y, false);
+function once(date: Date, n = 1) {
+  const c = new Collection();
+  for (let i = 0; i < n; i++) c.add({ date, session: "one" });
+  return c.report("history");
+}
+const profiles: Record<string, Report> = {
+  demo: sample(),
+  weekender: weekender(),
+  sprinter: sprinter(),
+  sidebar: sidebar(),
+  even: even(),
+  sparse: sparse(),
+  // Everything in the first hour of the day, where a centered label would leave the page.
+  midnight: once(new Date(2026, 2, 3, 0), 654),
+  first: once(new Date(2026, 0, 1)),
+  last: once(new Date(2024, 11, 31)),
+};
+// Every finding of every profile, not only those that win a place in a story.
+const pages: [string, Plate, number][] = Object.entries(profiles).flatMap(([name, report]) => {
+  const history = report.source === "history",
+    one = history ? "session start" : "prompt";
+  return report.years.flatMap((y): [string, Plate, number][] => [
+    ...scenesFor(y, history).map((s): [string, Plate, number] => [
+      `${name} ${s.key}`,
+      s.plate,
+      y.days.length,
+    ]),
+    ...analyze(y, { history, names: privateNames, unknown: privateNames.model }).map(
+      (f): [string, Plate, number] => [
+        `${name} ${f.kind}`,
+        plateOf(f, tell(f, y.year, one, reader), y.year),
+        y.days.length,
+      ],
+    ),
+  ]);
+});
+
+test("the profiles reach every kind of page", () => {
+  const seen = new Set(pages.map(([, plate]) => plate.key));
+  expect([...seen].sort()).toEqual(
+    [
+      "ask",
+      "clock",
+      "days",
+      "depth",
+      "gap",
+      "half",
+      "handoff",
+      "length",
+      "mix",
+      "project",
+      "rhythm",
+      "task",
+      "total",
+      "week",
+      "weekend",
+    ].sort(),
+  );
+});
+test("every mark stays inside the margins at any artwork size", () => {
   for (const [width, height] of sizes)
-    for (const { key, plate } of scenes) {
-      const { lights, frame } = render(plate, y.total, width, height),
-        name = `${key} at ${width}x${height}`;
-      const lost = lights.filter((l) => !(l.r > 0) || !Number.isFinite(l.x + l.y));
-      expect(`${name}: ${lost.length}`).toBe(`${name}: 0`);
-      const outside = lights.filter(
-        (l) => l.alpha && (l.x - l.r < 0 || l.x + l.r > frame.w || l.y - l.r < 0 || l.y + l.r > frame.h),
-      );
-      expect(`${name}: ${outside.length}`).toBe(`${name}: 0`);
+    for (const [name, plate, days] of pages) {
+      const { boxes, cells, marks, focus, frame, pen } = render(plate, width, height),
+        where = `${name} at ${width}x${height}`;
+      if (cells.length) expect(cells.length, where).toBe(days);
+      for (const b of [...boxes, focus]) {
+        if (![b.x, b.y, b.w, b.h].every(Number.isFinite)) throw Error(`${where}: no place`);
+        if (b.w < 0 || b.h < 0) throw Error(`${where}: negative size ${JSON.stringify(b)}`);
+        if (b.x < pen.left - 6 || b.x + b.w > pen.right + 6 || b.y < 0 || b.y + b.h > pen.bottom + 6)
+          throw Error(`${where}: ${JSON.stringify(b)} leaves the margins`);
+      }
+      for (const m of marks)
+        if (!Number.isFinite(m.x + m.y) || m.y > frame.h - 16 || m.y < pen.top - 60)
+          throw Error(`${where}: ${m.text} at ${m.y}`);
     }
 });
 test("the margin is at least 20 px in a narrow panel and 48 px on a desktop", () => {
@@ -57,91 +122,31 @@ test("the margin is at least 20 px in a narrow panel and 48 px on a desktop", ()
     }
   }
 });
-test("lights stay out of the margin while they move", () => {
+test("the ink of the opening is the count of each day", () => {
   const y = sample().years[0],
-    scenes = scenesFor(y, false);
-  for (const [width, height] of sizes)
-    for (const [i, { key, plate }] of scenes.entries()) {
-      if (!i) continue;
-      const from = render(scenes[i - 1].plate, y.total, width, height).lights,
-        { lights, frame } = render(plate, y.total, width, height);
-      let least = frame.w;
-      const arc = (x: number, _: number, r: number) => {
-        least = Math.min(least, x - r, frame.w - x - r);
-      };
-      const ctx = { arc, beginPath() {}, fill() {} } as unknown as CanvasRenderingContext2D;
-      for (const beat of [0.15, 0.3, 0.45, 0.6, 0.75, 0.9])
-        shine(new Pen(ctx, frame), from, lights, beat);
-      // A light on a line or a tile may reach past its center by its own radius.
-      expect(least, `${key} at ${width}x${height}`).toBeGreaterThan(frame.side - 6);
-    }
-});
-test("the peak and its scale stay clear of the caption wherever the peak falls", () => {
-  const wide = [
-    [700, 560],
-    [740, 600],
-    [768, 626],
-    [800, 626],
-    [860, 626],
-    [900, 700],
-    [1024, 446],
-    [1024, 614],
+    [{ plate }] = scenesFor(y, false);
+  for (const [width, height] of [
+    [390, 690],
     [1440, 746],
-  ];
-  const base = sample().years[0];
-  for (const [before, on] of [
-    [1, 100],
-    [1, 1],
-    [40000, 40000],
-  ])
-    for (let day = 1; day < 365; day += 2) {
-      const days = new Array<number>(365).fill(0);
-      days[day - 1] = before;
-      days[day] = on;
-      // An earlier, slightly lower crest can pass under the caption too.
-      if (day > 60) days[30] = Math.floor((before + on) * 0.98);
-      const y = { ...base, days, total: days.reduce((a, b) => a + b, 0) };
-      const swell = scenesFor(y, true).find((s) => s.key === "swell");
-      if (!swell) throw Error("Missing wave");
-      for (const [width, height] of [...wide, [390, 513], [320, 320]]) {
-        const { marks, lights } = render(swell.plate, y.total, width, height),
-          name = `day ${day} at ${width}x${height}`;
-        for (const [i, a] of marks.entries())
-          for (const b of marks.slice(i + 1)) {
-            const across = Math.min(a.right, b.right) - Math.max(a.left, b.left),
-              down = Math.min(a.y, b.y) - Math.max(a.y - a.size * 0.72, b.y - b.size * 0.72);
-            if (across > 0 && down > 0) throw Error(`${name}: ${a.text} / ${b.text}`);
-          }
-        // The caption is written line by line. Other labels can repeat parts of its text.
-        const first = marks.findIndex((m) => swell.title.startsWith(m.text)),
-          whole = `${swell.title} ${swell.copy}`;
-        let last = first + 1;
-        const lines = () => marks.slice(first, last);
-        while (
-          lines()
-            .map((m) => m.text)
-            .join(" ") !== whole &&
-          last < marks.length
-        )
-          last++;
-        const caption = lines();
-        expect(caption.map((m) => m.text).join(" "), name).toBe(whole);
-        const under = lights.filter(
-          (l) => l.alpha && caption.some((m) => l.x - l.r < m.right && l.y - l.r < m.y),
-        );
-        expect(under.length, name).toBe(0);
-      }
-    }
-  // A slow machine needs more than the default five seconds for this sweep.
-}, 30000);
+  ]) {
+    const { cells } = render(plate, width, height),
+      size = (i: number) => (width > height ? cells[i].w : cells[i].h);
+    const day = y.days.indexOf(Math.max(...y.days)),
+      other = y.days.findIndex((n) => n * 2 === y.days[day]);
+    expect(y.days.every((n, i) => n > 0 === size(i) > 0)).toBe(true);
+    // Twice the prompts, about twice the ink. A fixed gap parts the bands.
+    expect(size(day) / size(other)).toBeGreaterThan(1.8);
+    expect(size(day) / size(other)).toBeLessThan(2.3);
+  }
+});
 test("the calendar keeps one legible line per month at any artwork size", () => {
   const y = sample().years[0],
     days = scenesFor(y, false).find((s) => s.key === "days");
   if (!days) throw Error("Missing calendar");
   for (const [width, height] of sizes) {
-    const { marks } = render(days.plate, y.total, width, height);
-    const names = marks.filter((m) => months.includes(m.text));
-    expect(names.length).toBe(12);
+    const names = render(days.plate, width, height).marks.filter((m) => months.includes(m.text));
+    // A very short panel names every second month.
+    expect([6, 12], `${width}x${height}`).toContain(names.length);
     for (const [i, name] of names.entries())
       if (i)
         expect(name.y - names[i - 1].y, `${name.text} at ${width}x${height}`).toBeGreaterThan(
@@ -149,37 +154,60 @@ test("the calendar keeps one legible line per month at any artwork size", () => 
         );
   }
 });
-test("the clock spells out its hour at any artwork size", () => {
-  const y = sample().years[0],
-    hours = scenesFor(y, false).find((s) => s.key === "hours");
-  for (const [width, height] of sizes)
-    expect(
-      hours && render(hours.plate, y.total, width, height).marks.map((m) => m.text),
-      `${width}x${height}`,
-    ).toContain("10 pm");
+test("weekday values and captions keep clear of the letters under them", () => {
+  const find = (key: string) => pages.find(([, plate]) => plate.key === key)?.[1];
+  const rhythm = find("rhythm"),
+    ask = find("ask");
+  if (!rhythm || !ask) throw Error("Missing page");
+  for (const [width, height] of sizes) {
+    const { marks, pen } = render(rhythm, width, height),
+      letters = marks.filter((m) => /^[MTWFS]$/.test(m.text));
+    expect(letters.length).toBe(7);
+    // Neighbors stay at least a fifth of a column apart.
+    const step = letters[1].x - letters[0].x;
+    for (const [i, m] of letters.entries())
+      if (i) expect(m.left - letters[i - 1].right).toBeGreaterThan(step * 0.2);
+    const words = render(ask, width, height).marks,
+      at = words.findIndex((m) => m.text === "Please");
+    expect(words[at + 1].y - words[at].y).toBeGreaterThan(60 * pen.k);
+  }
 });
-
-test("a peak at either end of the year still names fourteen days", () => {
-  const at = (...days: number[]) => {
-    const c = new Collection();
-    for (const day of days) c.add({ date: new Date(2026, 0, day), session: "one" });
-    return c.report("history").years[0];
-  };
-  const early = at(1, 2);
-  expect(rolling(early.days).peak).toEqual({ start: 0, end: 13, value: 2 });
-  const swell = scenesFor(early, true).find((s) => s.key === "swell");
-  expect(swell?.title).toContain("Jan 1–14");
-  expect(swell?.copy).toContain("2 session starts in 14 days");
-  for (const [first, second] of [
-    [1, 14],
-    [5, 9],
-    [13, 15],
-    [364, 365],
-  ]) {
-    const { peak } = rolling(at(first, second).days);
-    expect(peak.end - peak.start + 1).toBe(windowDays);
-    expect(peak.value).toBe(2);
-    expect(peak.start).toBeLessThanOrEqual(first - 1);
-    expect(peak.end).toBeGreaterThanOrEqual(second - 1);
+test("days finish their move between two pages before the words need them", () => {
+  expect(travel).toBeLessThan(0.6);
+});
+test("a film draws every frame without a missing place, and its loop has no cut", () => {
+  const drawn: string[] = [];
+  const target = { canvas: null as unknown };
+  const ctx = new Proxy(target, {
+    get: (_, key) => {
+      if (key === "measureText")
+        return (text: string) => ({
+          width: text.length * 20,
+          actualBoundingBoxAscent: 30,
+          actualBoundingBoxDescent: 0,
+        });
+      return (...args: unknown[]) => {
+        if (args.some((n) => typeof n === "number" && !Number.isFinite(n)))
+          throw Error(`${String(key)} got ${args}`);
+        drawn.push(`${String(key)} ${args}`);
+      };
+    },
+    set: () => true,
+  });
+  const canvas = { width: 1080, height: 1350, getContext: () => ctx } as unknown as HTMLCanvasElement;
+  const logo = { naturalWidth: 0 } as HTMLImageElement;
+  for (const [name, report] of Object.entries(profiles)) {
+    const film = recap(report.years[0], report, false, { calendar: true, insights: true, git: true });
+    for (const { name } of timeline(film)) expect(plateFor(name, film)).toBeDefined();
+    const draw = screen(canvas, film, logo);
+    const frame = (seconds: number) => {
+      drawn.length = 0;
+      draw(seconds);
+      return drawn.join("\n");
+    };
+    const first = frame(0);
+    for (let t = 0; t < duration; t += 0.25)
+      expect(frame(t).length, `${name} at ${t}`).toBeGreaterThan(100);
+    expect(frame(duration), name).toBe(first);
   }
 });

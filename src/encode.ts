@@ -23,6 +23,17 @@ export async function supportsVideo() {
   }
 }
 
+// Flat inks keep their exact value in every frame. A palette of averages would shift them from one
+// frame to the next and leave marks where a page changed.
+function paletteOf(data: Uint8ClampedArray, colors: Uint32Array) {
+  const counts = new Map<number, number>();
+  for (let i = 0; i < colors.length; i += 5) counts.set(colors[i], (counts.get(colors[i]) ?? 0) + 1);
+  const flat = [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 16)
+    .map(([c]) => [c & 255, (c >> 8) & 255, (c >> 16) & 255]);
+  return [...flat, ...quantize(data, 63 - flat.length)];
+}
 export async function encode(
   film: Recap,
   logo: HTMLImageElement,
@@ -90,7 +101,7 @@ export async function encode(
         const pixels = ctx.getImageData(0, 0, width, height);
         const colors = new Uint32Array(pixels.data.buffer);
         const still = shown?.every((color, at) => color === colors[at]);
-        if (!still || !palette) palette = quantize(pixels.data, 63);
+        if (!still || !palette) palette = paletteOf(pixels.data, colors);
         const frame = still ? new Uint8Array(colors.length) : applyPalette(pixels.data, palette);
         // Leave out pixels that did not change. A held scene then costs almost nothing.
         const clear = palette.length;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- Replace the fixed list of charts with findings. Wrapped looks for up to 13 kinds of change or contrast, such as a lasting change of model, a request that goes to one model, a return to a project or a week far above the usual one. It shows up to six, strongest first, each with dates, sizes and what was compared. A year without a clear change shows none.
+- Redesign every page. The year prints day by day in flat ink and leaves its total unprinted. Each finding has its own composition and color, and pages change by moving the days or by opening the mark that carried the last finding.
+- Keep every annual measure and full list on one page, **All numbers**.
+- Count more in the importer and the panel: weekday by hour, project weeks, agents by month, requests by model, and monthly request types, wording, prompt length and chats. Reports stay at version 1 and hold no prompt text. Older reports still open and get the findings that their counts support.
+- Extend the film from 12 to 15 seconds. The default stays anonymous, with equal bands and no dates. **Dated activity** and **Models and requests** now add findings. The longest chat span is no longer exported.
+- Keep flat colors exact in every GIF frame.
+
 ## 0.3.1 (2026-12-29)
 
 - Give every chart the same side margin as the text, from 20 px in a narrow panel to 48 px or more on a desktop. The 14-day wave no longer touches the edges in the panel, the editor or exports, and a peak on the first or last day of the year is fully visible.

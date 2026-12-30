@@ -42,7 +42,7 @@ await mkdir("dist/docs", { recursive: true });
 for (const name of ["README.ja.md", "OPERATIONS.md", "DESIGN.md"])
   await copyFile(`docs/${name}`, `dist/docs/${name}`);
 for (const name of ["LICENSE", "CHANGELOG.md"]) await copyFile(name, `dist/${name}`);
-const screenshots = ["total", "swell", "days", "models", "hours", "share", "poster"].map(
+const screenshots = ["total", "handoff", "week", "project", "numbers", "share", "poster"].map(
   (name) => `docs/demo/${name}.png`,
 );
 screenshots.push("docs/demo/recap.gif");

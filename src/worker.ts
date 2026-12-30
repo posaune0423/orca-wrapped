@@ -1,4 +1,4 @@
-import { agentMail, Collection, dispatch, projectLabels } from "./stats";
+import { agentMail, Collection, dispatch, projectLabels, toolName } from "./stats";
 
 type Session = {
   sessionId: string;
@@ -64,6 +64,7 @@ export default function activate(orca: Host) {
       totals.add({
         session: key,
         date: new Date(s.createdAt ?? NaN),
+        tool: toolName(s.agent ?? ""),
         repo:
           workspace.kind === "worktree"
             ? names.get(workspace.projectId ?? workspace.project ?? workspace.id)
