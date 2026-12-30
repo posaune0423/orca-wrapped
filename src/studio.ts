@@ -21,11 +21,11 @@ export function studio(
     `<label><input type="checkbox" id="${key}"><span><b>${name}</b> ${detail}</span></label>`;
   root.innerHTML = `<div class="preview"><canvas width="1080" height="1350" role="img" aria-label="Recap preview"></canvas>
  <div class="transport"><button id="preview"></button><input id="seek" aria-label="Preview time" type="range" min="0" max="${duration}" step="0.01"><span id="time"></span></div></div>
- <div class="controls"><h1>Your year in ${duration} seconds</h1><p class="about">Shares your total, active days and longest streak. Add more only if you want to.</p>
+ <div class="controls"><h1>Your year in ${duration} seconds</h1><p class="about">Shares your total, active days and longest streak. Add findings only if you want to.</p>
  <div class="formats" role="group" aria-label="File format">
  <button id="mp4" disabled>MP4</button><button id="gif">GIF</button><button id="png">PNG</button></div>
- <div class="extras">${option("calendar", "Daily activity", "Dates and counts")}
- ${choices.models || choices.otherModels || choices.mix || choices.span ? option("insights", "Models and requests", "With your longest chat") : ""}
+ <div class="extras">${option("calendar", "Dated activity", "Every day, busiest week and weekdays")}
+ ${choices.findings.length || choices.models || choices.otherModels || choices.mix ? option("insights", film.card.history ? "Agents" : "Models and requests", film.card.history ? "When you changed agent" : "Changes over the year, public names only") : ""}
  ${choices.prs !== undefined || choices.commits !== undefined ? option("git", "Commits and pull requests", "Totals only") : ""}</div>
  <div class="actions"><button id="create"></button><button id="download" hidden></button><button id="send" hidden>Share file</button><button id="cancel" hidden>Cancel</button></div>
  <p class="help" role="status"></p>
@@ -115,7 +115,7 @@ export function studio(
     save.textContent = `Save ${name}`;
     status.textContent = png
       ? "1080 × 1350"
-      : `${format === "mp4" ? "864 × 1080" : "480 × 600"} · 12 s · Silent`;
+      : `${format === "mp4" ? "864 × 1080" : "480 × 600"} · ${duration} s · Silent`;
     if (png) void renderFile();
     else if (!motion.matches) run();
   }

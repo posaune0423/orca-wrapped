@@ -1,72 +1,74 @@
-import { count, fmt, months, plural, rangeName } from "../labels";
-import { allocate, disc, type Light, type Lights, noise, settle } from "../lights";
-import { coral, ease, grounds, mix, stage } from "../pen";
-import { type Head, lightKey, type Plate, scaleFor, small, type } from "./shared";
+import type { Cell } from "../cells";
+import { around, type Finding, monthOf } from "../findings";
+import { count, dayName, fmt, months } from "../labels";
+import { grounds, inks, stage } from "../pen";
+import { weekday } from "../stats";
+import type { Told } from "../tell";
+import { type Box, figure, lay, type Plate, small } from "./shared";
 
-// The year as one disc. Used for the opening, the static card and the end of every film.
-export function total(
-  card: { total: number; days: number; streak: number },
-  one: string,
-  options: { copy?: string; stats?: boolean } = {},
-): Plate {
+type Of<K extends Finding["kind"]> = Finding & { kind: K };
+
+// The bands of the opening, sorted by size. Both halves of the sheet hold the same amount.
+export function half(f: Of<"half">, told: Told): Plate {
   return {
-    key: options.stats ? "end" : "total",
-    ground: grounds.abyss,
-    build(pen, n) {
-      const { frame, k, left, width, top, bottom, ground } = pen;
-      const column = frame.wide ? width * 0.46 : width;
-      const head = pen.column(
-        [
-          type.hero(pen, fmt(card.total), 262),
-          type.title(pen, count(card.total, one, false), 50),
-          ...type.copy(pen, options.copy),
-        ],
-        column,
-      );
-      const stats = [
-        [fmt(card.days), plural(card.days, "active day")],
-        [fmt(card.streak), `${plural(card.streak, "day")}, longest streak`],
-      ].map(([value, label]) =>
-        pen.column(
-          [
-            type.hero(pen, value, 118, 0.4),
-            { ...small(pen), text: label, size: 38 * k, gap: 24 * k, at: 0.5 },
-          ],
-          column * 0.47,
-        ),
-      );
-      const foot = options.stats ? stats[0].height + 70 * k : 0;
-      const headY = frame.wide ? (top + bottom - foot - head.height) / 2 : bottom - foot - head.height;
-      const area = frame.wide
-        ? {
-            // The caption under the disc ends on the last line.
-            x: left + column + width * 0.29,
-            y: (top - 24 + bottom - 56 * k) / 2,
-            r: Math.min(width * 0.25, (bottom - 56 * k - top + 24) / 2),
-          }
-        : {
-            x: frame.w / 2,
-            y: (top + headY) / 2 - 38,
-            r: Math.min(width * 0.47, (headY - top - 130) / 2),
-          };
+    key: "half",
+    ground: grounds.sky,
+    build(pen) {
+      const { frame, k, ground } = pen,
+        { box, words } = lay(pen, told);
+      const order = f.days.map((n, day) => ({ n, day })).sort((a, b) => b.n - a.n || a.day - b.day);
+      const split = f.sum / f.total,
+        parting = 14 * k;
+      const side = frame.wide ? box.w * 0.34 : box.w * 0.42,
+        sheet: Box = { ...box, x: box.x + side, w: box.w - side };
+      const cells: Cell[] = Array(f.days.length);
+      let at = 0;
+      order.forEach(({ n, day }, i) => {
+        const start = (at / f.total) * (sheet.h - parting),
+          size = (n / f.total) * (sheet.h - parting);
+        at += n;
+        cells[day] = {
+          x: sheet.x,
+          y: sheet.y + start + (i < f.top ? 0 : parting),
+          w: sheet.w,
+          h: n ? size - Math.min(2.4, size * 0.22) : 0,
+          color: i < f.top ? inks.coral : ground.ink,
+          at: 0.2 + 0.4 * (at / f.total),
+          from: "left",
+        };
+      });
+      const upper = (sheet.h - parting) * split;
+      // A short stack gets one line of type at the foot of the page, and the label above makes room.
+      const line = 60 * k,
+        room = Math.max(line, sheet.h - parting - upper);
+      const parts = [
+        { n: f.top, y: sheet.y, h: sheet.h - parting - room },
+        { n: f.active - f.top, y: sheet.y + sheet.h - room, h: room },
+      ];
       return {
-        lights: disc(n, area.x, area.y, area.r, (rim) =>
-          rim < 0.62
-            ? mix(ground.ink, ground.glow, rim / 0.62)
-            : mix(ground.glow, ground.deep, (rim - 0.62) / 0.38),
-        ),
-        words(beat) {
-          head.draw(left, headY, beat);
-          if (options.stats)
-            stats.forEach((s, i) => {
-              s.draw(left + i * column * 0.5, headY + head.height + 70 * k, beat);
+        cells,
+        focus: { ...sheet, h: upper },
+        over(beat) {
+          words(beat);
+          parts.forEach(({ n, y, h }, i) => {
+            const text = fmt(n),
+              max = side - 34 * k,
+              style = { ...figure(700 * k), max },
+              size = Math.min(pen.fit(text, style), (h - 70 * k) / 0.72),
+              alpha = stage(beat, 0.5 + i * 0.12);
+            if (size < 60 * k) {
+              const name = { size: 40 * k, weight: 750, max, alpha };
+              pen.text(count(n, "day"), box.x, i ? y + h - 10 * k : y + 36 * k, name);
+              return;
+            }
+            const cap = pen.cap({ ...style, size });
+            pen.text(text, box.x, y + cap, { ...figure(size), alpha });
+            pen.text(count(n, "day", false), box.x, y + cap + 46 * k, {
+              ...small(pen),
+              size: 40 * k,
+              color: ground.ink,
+              alpha,
             });
-        },
-        draw(beat) {
-          pen.text(lightKey(card.total, one), area.x, area.y + area.r + 56 * k, {
-            ...small(pen),
-            align: "center",
-            alpha: stage(beat, 0.6),
           });
         },
       };
@@ -74,351 +76,223 @@ export function total(
   };
 }
 
-type Peak = { start: number; end: number; value: number };
-export const windowDays = 14;
-export function rolling(days: number[]): { values: number[]; peak: Peak } {
-  let sum = 0;
-  const values = days.map((n, i) => {
-    sum += n - (days[i - windowDays] ?? 0);
-    return sum;
-  });
-  // Counts only grow until the first full window, so skipping the partial ones loses no peak.
-  const value = Math.max(...values),
-    end = values.indexOf(value, Math.min(windowDays, days.length) - 1);
-  return { values, peak: { start: Math.max(0, end - windowDays + 1), end, value } };
-}
-const monthStarts = (year: number) =>
-  months.map((_, i) => (Date.UTC(year, i, 1) - Date.UTC(year, 0, 1)) / 86400000);
-
-// The waveform. Its crest is the exact count for the two weeks ending on each date.
-export function swell(year: number, days: number[], one: string, head: Head): Plate {
+// Seven columns against the daily average of a usual week.
+export function week(f: Of<"week">, told: Told, year: number): Plate {
   return {
-    key: "swell",
-    ground: grounds.twilight,
-    build(pen, n, unit) {
-      const { frame, k, left, width, top, bottom, ground } = pen;
-      const { values, peak } = rolling(days);
-      const words = pen.column(head(pen), frame.wide ? width * 0.62 : width);
-      const base = bottom - 52 * k;
-      // The ring around a peak on the first or last day stays in line with the text.
-      const ring = 16 * k,
-        x = (day: number) => left + ring + ((day + 0.5) * (width - 2 * ring)) / days.length;
-      const px = x(peak.end),
-        side = px > frame.w * 0.62 ? "right" : px < frame.w * 0.38 ? "left" : "center",
-        tx =
-          side === "right"
-            ? Math.min(px + 14, pen.right)
-            : side === "left"
-              ? Math.max(px - 14, left)
-              : px;
-      const label = { text: count(peak.value, one), size: 48 * k, weight: 750 },
-        dates = { ...small(pen), text: rangeName(year, peak.start, peak.end) };
-      const lines = scaleFor(peak.value),
-        away = px < frame.w / 2 ? pen.right : left;
-      // With a late peak, landscape art can raise the wave beside the caption. That needs the peak
-      // label, the scale and every crest under the caption to stay clear of it.
-      const raised = top + 215 * k;
-      const beside = () => {
-        const wide = Math.max(pen.measure(label.text, label), pen.measure(dates.text, dates)),
-          start = side === "right" ? tx - wide : side === "left" ? tx : tx - wide / 2,
-          edge = left + words.width + 24 * k,
-          at = (v: number) => base - ((base - raised) * v) / peak.value;
-        const under = Math.max(0, ...values.filter((_, d) => x(d) < edge));
-        const highest = Math.min(
-          at(under),
-          at(lines[lines.length - 1]) - 40 * k,
-          start < edge ? raised - 158 * k : base,
-        );
-        return highest > top + words.height + 24 * k;
-      };
-      const crest =
-        frame.wide && peak.end / days.length > 0.6 && beside() ? raised : top + words.height + 210 * k;
-      const height = Math.max(200, base - crest);
-      const y = (v: number) => base - (height * v) / peak.value;
-      const contours = Array.from({ length: 15 }, (_, i) => {
-        const depth = i / 15;
+    key: "week",
+    ground: grounds.coral,
+    build(pen) {
+      const { k, ground } = pen,
+        { box, words } = lay(pen, told, { column: 0.36 });
+      const days = f.days.slice(f.start, f.end + 1),
+        high = Math.max(...days, 1),
+        strip = 96 * k,
+        axis = 92 * k,
+        base = box.y + box.h - strip - axis,
+        roof = box.y + 52 * k,
+        step = box.w / days.length;
+      const tall = (n: number) => ((base - roof) * n) / high;
+      const usual = f.median / 7,
+        most = Math.max(...f.days),
+        tick = box.w / f.days.length;
+      const cells = f.days.map((n, day): Cell => {
+        const i = day - f.start;
+        if (day >= f.start && day <= f.end)
+          return {
+            x: box.x + i * step,
+            y: base - tall(n),
+            w: step * 0.9,
+            h: tall(n),
+            color: ground.ink,
+            at: 0.3 + i * 0.05,
+          };
+        const h = (strip * 0.62 * n) / most;
         return {
-          line: values.map((v, d) => [x(d), y(v * (1 - depth))] as const),
-          color:
-            depth < 0.3
-              ? mix(ground.ink, ground.glow, depth / 0.3)
-              : mix(ground.glow, ground.deep, (depth - 0.3) / 0.7),
-          width: i ? 2.2 : 6,
-          alpha: i ? 0.8 - depth * 0.45 : 1,
+          x: box.x + day * tick,
+          y: box.y + box.h - 40 * k - h,
+          w: tick * 0.7,
+          h,
+          color: ground.soft,
+          at: 0.2,
         };
       });
-      const lights: Lights = [];
-      allocate(days, unit, n).forEach((c, d) => {
-        for (let j = 0; j < c; j++) {
-          const depth = (j + noise(lights.length)) / c;
-          lights.push({
-            x: x(d + noise(lights.length, 3) - 0.5),
-            y: base - (base - y(values[d])) * depth,
-            r: 2.6 * (frame.wide ? 0.8 : 1),
-            color: mix(ground.glow, ground.ink, depth),
-            alpha: 0.35 + 0.65 * depth,
-          });
-        }
-      });
-      const py = y(peak.value);
+      const biggest = cells[f.start + days.indexOf(high)];
       return {
-        lights: settle(lights, n),
-        words(beat) {
-          words.draw(left, top, beat);
-          lines.forEach((v, i) => {
+        cells,
+        focus: { x: biggest.x, y: biggest.y, w: biggest.w, h: biggest.h },
+        over(beat) {
+          words(beat);
+          days.forEach((n, i) => {
+            const x = box.x + (i + 0.45) * step,
+              a = stage(beat, 0.5 + i * 0.03);
+            pen.text(fmt(n), x, base - tall(n) - 16 * k, {
+              size: 46 * k,
+              weight: 800,
+              align: "center",
+              max: step,
+              alpha: a,
+            });
             pen.text(
-              i === lines.length - 1 ? `${count(v, one)} in ${windowDays} days` : fmt(v),
-              away,
-              y(v) - 12 * k,
+              ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][weekday(year, f.start + i)],
+              x,
+              base + 42 * k,
+              { ...small(pen), align: "center", max: step, alpha: a },
+            );
+          });
+          const a = stage(beat, 0.7),
+            y = base - tall(usual);
+          pen.rect(box.x, y - 3 * k, box.w - step * 0.1, 6 * k, inks.white, a);
+          const x = box.x + f.start * tick,
+            w = Math.max(6, (f.end - f.start + 1) * tick);
+          pen.rect(x, box.y + box.h - strip + 2 * k, w, strip - 42 * k, inks.white, 0.9 * a);
+          for (const day of [0, f.days.length - 31])
+            pen.text(months[monthOf(year, day)], day ? box.x + box.w : box.x, box.y + box.h, {
+              ...small(pen),
+              align: day ? "right" : "left",
+              alpha: a,
+            });
+          const key = `White line: a usual day, ${usual < 10 ? usual.toFixed(1).replace(/\.0$/, "") : fmt(Math.round(usual))}`;
+          pen.text(key, box.x + box.w / 2, box.y + box.h, {
+            ...small(pen),
+            align: "center",
+            max: box.w - 220 * k,
+            alpha: a,
+          });
+        },
+      };
+    },
+  };
+}
+
+// The empty stretch is the picture. Two weeks on each side show what stopped and what followed.
+export function gap(f: Of<"gap">, told: Told, year: number): Plate {
+  return {
+    key: "gap",
+    ground: grounds.paper,
+    build(pen) {
+      const { k, ground } = pen,
+        { box, words } = lay(pen, told);
+      const first = f.start - around,
+        last = f.end + around,
+        shown = f.days.slice(first, last + 1),
+        high = Math.max(...shown);
+      const length = f.end - f.start + 1,
+        hollow = box.w * 0.4,
+        step = (box.w - hollow) / (2 * around),
+        base = box.y + box.h - 56 * k,
+        roof = box.y + 50 * k;
+      const x = (day: number) =>
+        day < f.start
+          ? box.x + (day - first) * step
+          : box.x + around * step + hollow + (day - f.end - 1) * step;
+      const cells = f.days.map((n, day): Cell => {
+        const h = ((base - roof) * n) / high;
+        if (day < first || day > last || (day >= f.start && day <= f.end))
+          return { x: box.x + box.w / 2, y: base, w: 0, h: 0, color: ground.ink };
+        return {
+          x: x(day),
+          y: base - h,
+          w: step * 0.82,
+          h,
+          color: day < f.start ? ground.ink : inks.coral,
+          at: day < f.start ? 0.2 : 0.65,
+        };
+      });
+      const hole: Box = { x: box.x + around * step, y: roof, w: hollow, h: base - roof };
+      const size = Math.min(
+          pen.fit(String(length), { ...figure(900 * k), max: hollow * 0.8 }),
+          hole.h * 0.9,
+        ),
+        cap = pen.cap(figure(size));
+      return {
+        cells,
+        focus: hole,
+        over(beat) {
+          words(beat);
+          const a = stage(beat, 0.4, 0.3),
+            middle = hole.x + hollow / 2,
+            y = hole.y + (hole.h + cap) / 2 - 30 * k;
+          pen.rect(hole.x, base, hollow - step * 0.18, 5 * k, ground.ink, a);
+          pen.text(String(length), middle, y, { ...figure(size), align: "center", alpha: a });
+          pen.text("days", middle, y + 54 * k, {
+            ...small(pen),
+            size: 44 * k,
+            align: "center",
+            alpha: a,
+          });
+          const b = stage(beat, 0.75);
+          pen.text(`${dayName(year, first)}: ${fmt(f.before)}`, box.x, box.y + box.h, {
+            ...small(pen),
+            alpha: b,
+          });
+          pen.text(`${fmt(f.after)} by ${dayName(year, last)}`, box.x + box.w, box.y + box.h, {
+            ...small(pen),
+            align: "right",
+            alpha: b,
+          });
+        },
+      };
+    },
+  };
+}
+
+// The weekday initials are the bars. Letter height is the average count per calendar day.
+export function rhythm(f: Of<"rhythm">, told: Told): Plate {
+  return {
+    key: "rhythm",
+    ground: grounds.cobalt,
+    build(pen) {
+      const { k, ground } = pen,
+        { box, words } = lay(pen, told);
+      const base = box.y + box.h - 6 * k,
+        roof = box.y + 60 * k,
+        step = box.w / 7,
+        high = Math.max(...f.means);
+      const style = figure(100),
+        cap = pen.cap(style);
+      const letters = [..."MTWTFSS"].map((text, d) => {
+        // Thinner strokes keep the narrow letters open.
+        const weight = text === "M" || text === "W" ? 700 : 900,
+          size = (100 * step * 0.78) / pen.measure(text, { ...style, weight }),
+          height = ((base - roof) * f.means[d]) / high;
+        return {
+          text,
+          weight,
+          size: Math.min(size, 330 * k),
+          height,
+          x: box.x + (d + 0.5) * step,
+          color: (f.day === undefined ? d > 4 : d === f.day) ? inks.sun : ground.ink,
+          value: f.means[d],
+        };
+      });
+      const top = letters.reduce((a, b) => (b.value > a.value ? b : a));
+      return {
+        focus: { x: top.x - step / 2, y: base - top.height, w: step, h: top.height },
+        over(beat) {
+          words(beat);
+          letters.forEach(({ text, weight, size, height, x, color, value }, d) => {
+            const t = stage(beat, 0.25 + d * 0.05, 0.3);
+            if (height * t > 1)
+              pen.text(text, x, base, {
+                ...figure(size),
+                weight,
+                tall: (height * t) / ((cap * size) / 100),
+                color,
+                align: "center",
+              });
+            pen.text(
+              value >= 10 ? fmt(Math.round(value)) : value.toFixed(1),
+              x,
+              base - height * t - 28 * k,
               {
-                ...small(pen),
-                align: px < frame.w / 2 ? "right" : "left",
-                size: 33 * k,
-                alpha: stage(beat, 0.3),
-                halo: true,
+                size: 40 * k,
+                weight: 750,
+                align: "center",
+                max: step * 0.8,
+                alpha: stage(beat, 0.5 + d * 0.03),
               },
             );
           });
-        },
-        draw(beat) {
-          const axis = stage(beat, 0.3);
-          for (const v of lines) {
-            pen.path(
-              [
-                [left, y(v)],
-                [pen.right, y(v)],
-              ],
-              ground.line,
-              2,
-              axis,
-              [3, 11],
-            );
-          }
-          pen.uncover(ease((beat - 0.25) / 0.6), () => {
-            for (const c of [...contours].reverse()) pen.path(c.line, c.color, c.width, c.alpha);
-          });
-          monthStarts(year).forEach((d, i, starts) => {
-            pen.text(months[i], x((d + (starts[i + 1] ?? days.length) - 1) / 2), bottom, {
-              ...small(pen),
-              size: 34 * k,
-              align: "center",
-              alpha: axis,
-            });
-          });
-          const a = stage(beat, 0.75);
-          pen.path(
-            [
-              [px, py - 18 * k],
-              [px, py - 62 * k],
-            ],
-            ground.ink,
-            3,
-            a,
-          );
-          pen.dot(px, py, 13 * k, ground.bg, a);
-          pen.dot(px, py, 13 * k, ground.ink, a, 5 * k);
-          pen.text(label.text, tx, py - 118 * k, { ...label, align: side, alpha: a });
-          pen.text(dates.text, tx, py - 78 * k, { ...dates, align: side, alpha: a });
-        },
-      };
-    },
-  };
-}
-
-// A contribution grid with a row per month, so a tile can be read as a date without a tooltip.
-export function calendar(
-  year: number,
-  days: number[],
-  one: string,
-  head: Head,
-  run?: { start: number; end: number; length: number },
-): Plate {
-  return {
-    key: run ? "streak" : "days",
-    ground: grounds.twilight,
-    build(pen, n, unit) {
-      const { frame, k, left, right, width, top, bottom, ground } = pen;
-      const words = pen.column(head(pen), frame.wide ? width * 0.27 : width);
-      const gx = frame.wide ? left + width * 0.31 : left;
-      // Both calendar scenes reserve the same heading, so the grid never moves between them.
-      const reserve = (frame.film ? 310 : 440) * k;
-      const gy = frame.wide ? top + 10 : top + Math.max(words.height, reserve) + 100 * k;
-      const label = 84 * k + (frame.wide ? 14 : 0),
-        cell = (right - gx - label) / 31;
-      const row = Math.min((bottom - 44 * k - gy) / 12, cell * 3.4);
-      const high = Math.max(...days);
-      const starts = monthStarts(year);
-      const tile = { w: cell * 0.84, h: row * 0.84 };
-      const at = (d: number) => {
-        let m = 11;
-        while (starts[m] > d) m--;
-        return { x: gx + label + (d - starts[m]) * cell, y: gy + m * row, m };
-      };
-      const lit = (d: number) => !run || (d >= run.start && d <= run.end);
-      const shade = (v: number) => {
-        const t = high > 1 ? (v - 1) / (high - 1) : 1;
-        return t < 0.5 ? mix("#2f6fe4", ground.glow, t * 2) : mix(ground.glow, ground.ink, t * 2 - 1);
-      };
-      const speck = (x: number, y: number, alpha: number) => {
-        const size = tile.w * 0.3;
-        pen.rect(x + (tile.w - size) / 2, y + (tile.h - size) / 2, size, size, ground.line, alpha);
-      };
-      const lights: Lights = [];
-      allocate(days, unit, n).forEach((c, d) => {
-        const p = at(d);
-        for (let j = 0; j < c; j++)
-          lights.push({
-            x: p.x + tile.w * (0.15 + 0.7 * noise(lights.length, 4)),
-            y: p.y + tile.h * (0.12 + 0.76 * noise(lights.length, 5)),
-            r: 2.4,
-            color: run && lit(d) ? coral : shade(days[d]),
-            alpha: 0,
-          });
-      });
-      return {
-        lights: settle(lights, n),
-        words: (beat) => words.draw(left, frame.wide ? (top + bottom - words.height) / 2 : top, beat),
-        draw(beat, { day, joined }) {
-          const a = joined ? 1 : stage(beat, 0.25);
-          months.forEach((name, m) => {
-            pen.text(name, gx, gy + m * row + tile.h / 2 + 11 * k, {
-              ...small(pen),
-              size: 34 * k + (frame.wide ? 3 : 0),
-              alpha: a,
-            });
-          });
-          days.forEach((v, d) => {
-            const p = at(d);
-            if (!v) {
-              speck(p.x, p.y, a);
-              return;
-            }
-            if (!run) {
-              // The year fills in from its first day to its last.
-              pen.rect(
-                p.x,
-                p.y,
-                tile.w,
-                tile.h,
-                shade(v),
-                stage(beat, 0.3 + (0.45 * d) / days.length, 0.2),
-              );
-              return;
-            }
-            const dim = joined ? stage(beat, 0.1, 0.4) : 1;
-            pen.rect(p.x, p.y, tile.w, tile.h, mix(shade(v), "#2039a6", dim), a);
-            if (lit(d))
-              pen.rect(
-                p.x,
-                p.y,
-                tile.w,
-                tile.h,
-                coral,
-                stage(beat, 0.4 + (0.35 * (d - run.start)) / run.length, 0.2),
-              );
-          });
-          for (const d of [1, 5, 10, 15, 20, 25, 30])
-            pen.text(String(d), gx + label + (d - 1) * cell + tile.w / 2, gy + 12 * row + 34 * k, {
-              ...small(pen),
-              size: 33 * k,
-              align: "center",
-              alpha: a,
-            });
-          const key = run ? (joined ? 1 - stage(beat, 0, 0.2) : 0) : a;
-          if (key) {
-            const y = gy - 28 * k,
-              size = 26 * k,
-              most = high > 1 ? `${fmt(high)} ${one}s in a day` : one,
-              style = { ...small(pen), size: 33 * k, alpha: key };
-            const x = gx + label;
-            speck(x, y - 11 * k - tile.h / 2, key);
-            pen.text("No record", x + tile.w + 10 * k, y, style);
-            const from = x + tile.w + 10 * k + pen.measure("No record", style) + 44 * k;
-            pen.text("1", from, y, style);
-            const steps = high > 1 ? 5 : 1;
-            for (let i = 0; i < steps; i++)
-              pen.rect(
-                from + (30 + i * 32) * k,
-                y - 24 * k,
-                size,
-                size,
-                shade(1 + ((high - 1) * i) / 4),
-                key,
-              );
-            const after = from + (42 + steps * 32) * k;
-            pen.text(most, after, y, { ...style, max: right - after });
-          }
-          if (day !== undefined) {
-            const p = at(day),
-              { ctx } = pen;
-            ctx.strokeStyle = ground.ink;
-            ctx.lineWidth = 5;
-            ctx.strokeRect(p.x - 4, p.y - 4, tile.w + 8, tile.h + 8);
-          }
-        },
-        pick(x, y) {
-          const m = Math.floor((y - gy) / row),
-            d = Math.floor((x - gx - label) / cell);
-          if (m < 0 || m > 11 || d < 0) return;
-          const index = starts[m] + d;
-          return index < (starts[m + 1] ?? days.length) ? index : undefined;
-        },
-      };
-    },
-  };
-}
-
-// Without dates, an active day is only one tile. The order carries no information.
-export function tiles(value: number, of: number, head: Head, note: string, chain = false): Plate {
-  return {
-    key: chain ? "streak" : "days",
-    ground: grounds.twilight,
-    build(pen, n) {
-      const { frame, k, left, right, width, top, bottom, ground } = pen;
-      const words = pen.column(head(pen), frame.wide ? width * 0.4 : width);
-      const gx = frame.wide ? left + width * 0.44 : left,
-        gy = frame.wide ? top : top + words.height + 84 * k,
-        w = right - gx,
-        h = bottom - 70 * k - gy;
-      const cols =
-        chain && of <= 10
-          ? Math.max(of, 5)
-          : Math.max(5, Math.ceil(Math.sqrt((of * w) / Math.max(h, 1))));
-      const step = Math.min(w / cols, h / Math.ceil(of / cols));
-      const y0 = chain ? gy + (h - step * Math.ceil(of / cols)) / 2 : gy;
-      const at = (i: number) => [
-        gx + ((i % cols) + 0.5) * step,
-        y0 + (Math.floor(i / cols) + 0.5) * step,
-      ];
-      const color = chain ? coral : ground.glow;
-      return {
-        lights: Array.from({ length: n }, (_, i): Light => {
-          const [x, y] = at(i % value);
-          const a = i * 2.4,
-            r = step * 0.36 * Math.sqrt((Math.floor(i / value) + 0.5) / Math.max(1, n / value));
-          return {
-            x: x + Math.cos(a) * r,
-            y: y + Math.sin(a) * r,
-            r: Math.min(6, step * 0.09),
-            color,
-            alpha: 0,
-          };
-        }),
-        words: (beat) => words.draw(left, top, beat),
-        draw(beat) {
-          const a = stage(beat, 0.2);
-          if (chain)
-            for (let i = 0; i < of - 1; i++)
-              if ((i + 1) % cols) {
-                const [x, y] = at(i);
-                pen.rect(x, y - step * 0.04, step, step * 0.08, color, stage(beat, 0.5));
-              }
-          for (let i = 0; i < of; i++) {
-            const [x, y] = at(i);
-            if (i < value) pen.dot(x, y, step * 0.41, color, stage(beat, 0.3 + (0.45 * i) / value));
-            else pen.dot(x, y, step * 0.14, ground.line, a);
-          }
-          pen.text(note, gx, bottom, { ...small(pen), alpha: a });
         },
       };
     },

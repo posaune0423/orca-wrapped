@@ -1,37 +1,43 @@
 // Type, color and layout primitives shared by the story and every export.
-export type Ground = { bg: string; ink: string; soft: string; line: string; glow: string; deep: string };
-const night = { ink: "#eef8ff", soft: "#a9bfe6", line: "#2b3f8c", glow: "#45c8f5" };
+export type Ground = { bg: string; ink: string; soft: string; line: string };
+// Flat printing inks. A scene uses one ground and at most three inks on it.
+export const inks = {
+  black: "#000000",
+  white: "#f7f9ff",
+  cobalt: "#2b3fe0",
+  sky: "#8fb2ff",
+  coral: "#ff5a36",
+  pink: "#ffb3d1",
+  sun: "#ffd23c",
+  kelp: "#00594a",
+};
+const { black, white, cobalt, sky, coral, pink, sun, kelp } = inks;
 export const grounds = {
-  abyss: { ...night, bg: "#060b2e", deep: "#2447b8", line: "#22306f" },
-  twilight: { ...night, bg: "#0a1550", deep: "#2a57d6" },
-  pelagic: {
-    ...night,
-    bg: "#1a33c4",
-    soft: "#cbd8ff",
-    line: "#4a62e0",
-    glow: "#8fe6ff",
-    deep: "#5f7df5",
-  },
-  coral: {
-    bg: "#ff6b55",
-    ink: "#0a0f38",
-    soft: "#3d1433",
-    line: "#d84a3b",
-    glow: "#0a0f38",
-    deep: "#8f2a3c",
-  },
-  foam: {
-    bg: "#dff4f1",
-    ink: "#0a1550",
-    soft: "#3b4d85",
-    line: "#a9cfd2",
-    glow: "#1a33c4",
-    deep: "#5f7df5",
-  },
+  night: { bg: black, ink: white, soft: "#b9c0d4", line: "#3a4052" },
+  paper: { bg: "#e9edf6", ink: black, soft: "#434a5e", line: "#bcc5d8" },
+  sun: { bg: sun, ink: black, soft: "#4a3a00", line: "#d9a800" },
+  coral: { bg: coral, ink: black, soft: "#2e0a00", line: "#d13d1c" },
+  cobalt: { bg: cobalt, ink: white, soft: "#d3daff", line: "#5a6bf0" },
+  pink: { bg: pink, ink: black, soft: "#4d1830", line: "#e887af" },
+  kelp: { bg: kelp, ink: white, soft: "#bfe3d8", line: "#2b7d6c" },
+  lilac: { bg: "#d5c4ff", ink: black, soft: "#33244f", line: "#ab8df0" },
+  sky: { bg: "#b9cfff", ink: black, soft: "#25345c", line: "#8aa8ea" },
 } satisfies Record<string, Ground>;
-// Fixed order. A color follows one series through a scene and is always labeled by name.
-export const series = ["#45c8f5", "#ff6b55", "#ffd95a", "#a98bff"];
-export const coral = "#ff6b55";
+// One ink per month, cold in winter and warm in summer, so a date reads without a tooltip.
+export const seasons = [
+  "#5f7bff",
+  sky,
+  white,
+  pink,
+  "#ff7f5f",
+  coral,
+  "#ff9a2e",
+  sun,
+  "#ffe58a",
+  white,
+  sky,
+  "#5f7bff",
+];
 
 export const clamp = (n: number) => Math.min(1, Math.max(0, n));
 export const ease = (t: number) => 1 - (1 - clamp(t)) ** 3;
@@ -111,12 +117,13 @@ export function frameFor(width: number, height: number, film = false): Frame {
 export type Style = {
   size: number;
   weight?: number;
-  expanded?: boolean;
+  width?: CanvasFontStretch;
+  // Stretches letters upward from the baseline without changing their width.
+  tall?: number;
   color?: string;
   align?: CanvasTextAlign;
   max?: number;
   alpha?: number;
-  halo?: boolean;
 };
 export type Line = Style & { text: string; wrap?: boolean; gap?: number; at?: number; leading?: number };
 
@@ -127,7 +134,7 @@ export class Pen {
   readonly right: number;
   readonly top: number;
   readonly bottom: number;
-  ground: Ground = grounds.abyss;
+  ground: Ground = grounds.night;
   fade = 1;
   constructor(
     readonly ctx: CanvasRenderingContext2D,
@@ -142,11 +149,11 @@ export class Pen {
   get width() {
     return this.right - this.left;
   }
-  private font({ size, weight = 500, expanded = false }: Style) {
+  private font({ size, weight = 500, width = "normal" }: Style) {
     const { ctx } = this;
     ctx.font = `${weight} ${size}px Archivo, "Helvetica Neue", Arial, sans-serif`;
-    ctx.fontStretch = expanded ? "expanded" : "normal";
-    ctx.letterSpacing = `${(size > 90 ? -0.035 : size > 50 ? -0.02 : 0) * size}px`;
+    ctx.fontStretch = width;
+    ctx.letterSpacing = `${(size > 160 ? -0.02 : size > 50 ? -0.012 : 0) * size}px`;
   }
   measure(text: string, style: Style) {
     this.font(style);
@@ -169,20 +176,20 @@ export class Pen {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = style.color ?? this.ground.ink;
     ctx.textAlign = style.align ?? "left";
-    if (style.halo) {
-      ctx.strokeStyle = this.ground.bg;
-      ctx.lineWidth = size * 0.3;
-      ctx.lineJoin = "round";
-      ctx.strokeText(text, x, y);
-    }
-    ctx.fillText(text, x, y);
+    if (style.tall) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1, style.tall);
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+    } else ctx.fillText(text, x, y);
     ctx.globalAlpha = 1;
   }
   private wrap(text: string, style: Style, width: number) {
     const lines: string[] = [];
     let line = "";
-    // A number stays with the word before it, so a date or a range of dates never breaks.
-    for (const word of text.split(/(?<!–) (?![\d–])/)) {
+    // A number stays with the word before it and with am or pm, so no date or time breaks.
+    for (const word of text.split(/(?<!–) (?![\d–]|[ap]m\b)/)) {
       const next = line ? `${line} ${word}` : word;
       if (line && this.measure(next, style) > width) {
         lines.push(line);
@@ -190,6 +197,16 @@ export class Pen {
       } else line = next;
     }
     return [...lines, line];
+  }
+  // The narrowest measure that needs no extra line, so no word is left alone on the last one.
+  private balance(text: string, style: Style, width: number) {
+    let lines = this.wrap(text, style, width);
+    for (let w = width * 0.96; lines.length > 1 && w > width * 0.6; w -= width * 0.04) {
+      const next = this.wrap(text, style, w);
+      if (next.length > lines.length || next.some((line) => this.measure(line, style) > w)) break;
+      lines = next;
+    }
+    return lines;
   }
   // A measured column of type. Heights are known before anything is drawn.
   column(items: Line[], width: number) {
@@ -199,7 +216,7 @@ export class Pen {
       const style = { ...item, size, max: item.wrap ? width : (item.max ?? width) };
       const leading = size * (item.leading ?? (item.wrap ? 1.28 : 1));
       y += item.gap ?? 0;
-      return (item.wrap ? this.wrap(item.text, style, width) : [item.text]).map((text, i) => {
+      return (item.wrap ? this.balance(item.text, style, width) : [item.text]).map((text, i) => {
         y += i ? leading : size * (size > 90 ? 0.74 : 0.8);
         return { text, y, style };
       });
@@ -224,48 +241,23 @@ export class Pen {
     ctx.fillRect(x, y, w, h);
     ctx.globalAlpha = 1;
   }
-  dot(x: number, y: number, r: number, color: string, alpha = 1, ring = 0) {
-    const { ctx } = this;
-    ctx.globalAlpha = alpha * this.fade;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, 7);
-    if (ring) {
-      ctx.lineWidth = ring;
-      ctx.strokeStyle = color;
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = color;
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
+  // The height of capitals and digits at a size.
+  cap(style: Style) {
+    this.font(style);
+    return this.ctx.measureText("H").actualBoundingBoxAscent;
   }
-  path(
-    points: readonly (readonly [number, number])[],
-    color: string,
-    width: number,
-    alpha = 1,
-    dash: number[] = [],
-  ) {
+  // How far a word reaches below its baseline.
+  drop(text: string, style: Style) {
+    this.font(style);
+    return Math.max(0, this.ctx.measureText(text).actualBoundingBoxDescent);
+  }
+  shape(points: readonly (readonly [number, number])[], color: string, alpha = 1) {
     const { ctx } = this;
     ctx.globalAlpha = alpha * this.fade;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.lineJoin = ctx.lineCap = "round";
-    ctx.setLineDash(dash);
+    ctx.fillStyle = color;
     ctx.beginPath();
     for (const [x, y] of points) ctx.lineTo(x, y);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.fill();
     ctx.globalAlpha = 1;
-  }
-  // Uncover data from left to right, following its time axis.
-  uncover(share: number, draw: () => void) {
-    const { ctx, frame } = this;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, frame.w * clamp(share), frame.h);
-    ctx.clip();
-    draw();
-    ctx.restore();
   }
 }

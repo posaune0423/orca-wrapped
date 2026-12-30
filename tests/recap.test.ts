@@ -1,19 +1,23 @@
 import { expect, test } from "bun:test";
 import { sample } from "../src/demo";
-import { recap, chapters } from "../src/recap";
+import { duration, plateFor, timeline } from "../src/film";
+import { chapters, modelBreakdown, recap } from "../src/recap";
 import { summary } from "../src/share";
+import { even, legacy, sidebar, sparse, sprinter, weekender } from "./profiles";
 
 test("the default film uses only the anonymous poster fields, even in a rich year", () => {
   const report = sample(),
     y = report.years[0];
   const film = recap(y, report, true);
-  expect(film).toEqual({ card: summary(y, report, true) });
-  expect(chapters(film)).toEqual(["total", "grid", "streak", "end"]);
+  expect(film).toEqual({ card: summary(y, report, true), findings: [] });
+  expect(chapters(film)).toEqual(["total", "days", "streak", "end"]);
 });
 
 test("extras require a separate choice and use exact fixed labels even for hostile reports", () => {
   const report = sample(),
     y = report.years[0];
+  delete y.detail;
+  y.months = y.months.map(() => []);
   const secret = "GPT-5.4 /private/SECRET";
   y.models = [
     [secret, 90],
@@ -42,44 +46,67 @@ test("extras require a separate choice and use exact fixed labels even for hosti
   expect(dates.calendar).toEqual(y.days);
   expect(dates.models).toBeUndefined();
   expect(dates.commits).toBeUndefined();
-  expect(dates.span).toBeUndefined();
 });
 
 test("missing metrics do not create empty scenes or convert absent counts to zero", () => {
   const report = sample(),
     y = report.years[0];
   y.models = y.categories = [];
+  y.months = y.months.map(() => []);
+  delete y.detail;
   y.commits = y.prs = y.longest = null;
   report.truncated = true;
   const film = recap(y, report, false, { insights: true, git: true });
   expect(film.card.truncated).toBe(true);
-  expect(chapters(film)).toEqual(["total", "grid", "streak", "end"]);
-  expect(chapters(recap(sample().years[0], report, true, { insights: true, git: true }))).toEqual([
+  expect(chapters(film)).toEqual(["total", "days", "streak", "end"]);
+  // Counts without any change still get a page of their own.
+  const plain = recap(legacy(even()).years[0], report, true, { insights: true });
+  expect(plain.findings).toEqual([]);
+  expect(chapters(plain)).toEqual(["total", "models", "mix", "end"]);
+});
+test("every choice together fits four pages between the opening and the card", () => {
+  const report = sample(),
+    y = report.years[0];
+  const of = (options: object) => chapters(recap(y, report, true, options));
+  const four = ["finding-0", "finding-1", "finding-2", "finding-3"];
+  expect(of({ calendar: true, insights: true })).toEqual(["total", ...four, "end"]);
+  expect(of({ calendar: true, insights: true, git: true })).toEqual([
     "total",
-    "grid",
-    "streak",
-    "models",
-    "mix",
+    ...four.slice(0, 3),
     "git",
     "end",
   ]);
+  expect(of({ git: true })).toEqual(["total", "days", "streak", "git", "end"]);
+});
+test("every film lasts 15 seconds and ends on the anonymous card", () => {
+  for (const report of [sample(), weekender(), sprinter(), sidebar(), sparse()])
+    for (const options of [{}, { calendar: true }, { calendar: true, insights: true, git: true }]) {
+      const film = recap(report.years[0], report, true, options),
+        parts = timeline(film),
+        last = parts[parts.length - 1];
+      expect([last.name, plateFor(last.name, film).key]).toEqual(["end", "end"]);
+      expect(last.start + last.length).toBeCloseTo(duration);
+      for (const [i, part] of parts.entries()) {
+        expect(part.length).toBeGreaterThan(2);
+        if (i) expect(part.start).toBeCloseTo(parts[i - 1].start + parts[i - 1].length);
+      }
+    }
 });
 
-test("only show a monthly race when the top series cover their annual counts", () => {
-  const report = sample(),
-    y = report.years[0];
-  const film = recap(y, report, true, { insights: true });
-  expect(film.monthly?.map((months) => months.reduce((a, b) => a + b, 0))).toEqual(
+test("monthly counts cover the annual ones or are left out", () => {
+  const y = sample().years[0];
+  const { models, monthly } = modelBreakdown(y);
+  expect(monthly?.map((months) => months.reduce((a, b) => a + b, 0))).toEqual(
     y.models.map(([, count]) => count),
   );
   y.months[0] = [];
-  const incomplete = recap(y, report, true, { insights: true });
+  const incomplete = modelBreakdown(y);
   expect(incomplete.monthly).toBeUndefined();
-  expect(incomplete.models).toEqual(film.models);
+  expect(incomplete.models).toEqual(models);
 });
 
 test("B1: rank current and dated Orca IDs before displaying three labels", () => {
-  const report = sample(),
+  const report = legacy(sample()),
     y = report.years[0];
   y.models = [
     ["claude-fable-5-2", 1200],
@@ -101,7 +128,7 @@ test("B1: rank current and dated Orca IDs before displaying three labels", () =>
 });
 
 test("combine aliases across months and keep even a larger private aggregate outside the race", () => {
-  const report = sample(),
+  const report = legacy(sample()),
     y = report.years[0];
   y.months = y.months.map(() => []);
   y.months[0] = [
@@ -120,7 +147,7 @@ test("combine aliases across months and keep even a larger private aggregate out
     ["Opus 4.5", 41],
     ["GPT-5.2-Codex", 32],
   ]);
-  expect(film.monthly?.map((series) => series.slice(0, 2))).toEqual([
+  expect(modelBreakdown(y).monthly?.map((series) => series.slice(0, 2))).toEqual([
     [22, 19],
     [30, 2],
   ]);
@@ -129,7 +156,7 @@ test("combine aliases across months and keep even a larger private aggregate out
 });
 
 test("an unknown-only report shows an aggregate without a named winner", () => {
-  const report = sample(),
+  const report = legacy(sample()),
     y = report.years[0];
   y.models = [
     ["gpt-6.3-astra-private", 60],
@@ -143,7 +170,7 @@ test("an unknown-only report shows an aggregate without a named winner", () => {
 });
 
 test("monthly aliases below a full report's annual cutoff still count toward the ranking", () => {
-  const report = sample(),
+  const report = legacy(sample()),
     y = report.years[0];
   y.models = [
     ["gpt-6.3-astra", 15],

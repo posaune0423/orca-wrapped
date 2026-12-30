@@ -51,7 +51,7 @@ async function gif() {
   const { page, problems } = await open();
   await shareDemo(page);
   // Reduced motion opens on the still card. Playback starts only on request.
-  assert.equal(await position(page), 12);
+  assert.equal(await position(page), 15);
   await page.click("#preview");
   await page.waitForFunction(() => Number(document.querySelector<HTMLInputElement>("#seek")?.value) < 2);
   await page.click("#preview");
@@ -146,6 +146,9 @@ async function hostile(value: string) {
   y.models = y.months.flat();
   y.categories.push([value, 4]);
   y.phrases = y.repos = [[value, 6]];
+  if (!y.detail) throw Error("Missing detail");
+  y.detail.projects.names[0] = value;
+  y.detail.tasks.models[0] = value;
   report.zone = value;
   await page.goto(url);
   const picker = page.waitForEvent("filechooser");

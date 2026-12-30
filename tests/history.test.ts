@@ -3,7 +3,7 @@ import activate from "../src/worker";
 
 test("only local session starts, no title leakage, dedup and missing dates", async () => {
   const item = {
-    agent: "agent",
+    agent: "acme-internal-agent",
     sessionId: "secret",
     hostId: "local",
     title: "private prompt",
@@ -42,5 +42,9 @@ test("only local session starts, no title leakage, dedup and missing dates", asy
     undated: 1,
     skipped: 1,
   });
-  expect(JSON.stringify(result)).not.toMatch(/private|secret|agent/);
+  // Agents reach the panel only as a public name or Other.
+  expect(result).toMatchObject({
+    years: [{ detail: { tools: { names: ["Other"] }, chats: Array(12).fill(0) } }],
+  });
+  expect(JSON.stringify(result)).not.toMatch(/private|secret|agent|acme/);
 });

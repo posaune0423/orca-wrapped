@@ -2,22 +2,22 @@
 
 [日本語](docs/README.ja.md) · [Install](#install) · [Import a year](#import-a-year) · [Sharing](#sharing) · [Troubleshooting](#troubleshooting)
 
-When did your favorite model change? What did you ask for most? **Orca Wrapped** turns local activity into a story you can explore, then renders a silent 12-second recap on your device.
+When did a new model take over, and by how much? Which project did you come back to? **Orca Wrapped** looks for what changed in your year, shows the strongest findings with their dates and sizes, then renders a silent 15-second recap on your device.
 
 An independent community plugin for [Orca Desktop](https://orca.dev/docs).
 
 <p align="center">
-  <img src="docs/demo/total.png" width="31%" alt="2,479 lights in one disc, one for each prompt in the demo year">
-  <img src="docs/demo/swell.png" width="31%" alt="A wave of prompts through the year, with its crest labeled 318 prompts, Oct 10 to 23">
-  <img src="docs/demo/days.png" width="31%" alt="A calendar with one row per month and a peak of 42 prompts on Oct 22">
+  <img src="docs/demo/total.png" width="31%" alt="A year printed as colored bands, one per day, with the total 2,065 left unprinted">
+  <img src="docs/demo/handoff.png" width="31%" alt="GPT-6.3-Astra took over in June: 17% of prompts in January to May, 64% in June to December">
+  <img src="docs/demo/week.png" width="31%" alt="7.3 times the usual week went into October 19 to 25, with 197 prompts">
 </p>
 
-One light stands for one prompt. The same lights regroup into the shape of your year, its calendar, your [busiest hours](docs/demo/hours.png) and the [running total of each model](docs/demo/models.png). Very large years state how many prompts one light covers. All examples use synthetic data.
+Each story has up to six findings, and only those that your records support. A year may show [a project you returned to](docs/demo/project.png), a request that goes to one model, a day with two peaks, or longer prompts. Every annual count stays on [one page of numbers](docs/demo/numbers.png). All examples use synthetic data.
 
 | Start with | What you get |
 | --- | --- |
-| Open the panel | Recent local **session starts**, active days, streaks, busiest hour and projects |
-| Run the optional importer | **Prompts** by year, model and month, request patterns, estimated chat spans and optional Git and PR counts |
+| Open the panel | Recent local **session starts**: your busiest week, weekday rhythm, changes of agent and project returns |
+| Run the optional importer | **Prompts** by year: your busiest week, weekday rhythm and project returns, plus model changes, which model gets which request, prompt habits, chats, and optional Git and PR counts |
 
 The two counts stay separate. Both depend on the records still available. Wrapped runs locally without telemetry or a hosted service.
 
@@ -57,7 +57,7 @@ orca plugin open local.wrapped --panel wrapped
 
 Choose **Try demo** on the first screen. If your own story is playing, select **Home** or **All years** below the artwork first. To skip installation and history access, open `wrapped/index.html` in your browser from the built or extracted folder.
 
-With more than one year, choose one on the first screen. **Back** on the first scene or **All years** below the artwork returns to that list. Use the arrow keys, swipe or select **Next**. On the calendar, pick a day or move the slider to read its count. **Play** advances through the scenes on its own and **Pause** stops it.
+With more than one year, choose one on the first screen. **Back** on the first scene or **All years** below the artwork returns to that list. Use the arrow keys, swipe or select **Next**. On the calendar, pick a day or move the slider to read its count. **All numbers** opens every annual count and full list. **Play** advances through the scenes on its own and **Pause** stops it.
 
 ## Import a year
 
@@ -94,20 +94,26 @@ bun import.js --out review.wrapped \
 
 **Activity mix.** English and Japanese keywords assign one category per prompt. The first matching rule wins, in this order — Review, Refactor, Test, Docs, Debug, Ops, Research, Build. Other covers unmatched prompts. These are guesses about requests. A test request does not prove a test ran. Version 1 reports keep their original counts, including the legacy Design category. Run the importer again to use the new rules.
 
-**Comparisons.** The wave shows a running count of the last 14 days, and its crest is the highest such count. Model lines add up month by month. The change of leader compares single months. A report keeps the top ten models of each month. A model below them is not counted as zero. Wrapped works out its count from the yearly and daily totals when they leave only one answer, and otherwise marks it with a question mark. If a running total would need an unknown month, bars show the whole year instead. The median includes only dates with recorded activity. A tied peak shows the number of days that reached it. A model change needs two adjacent months with different outright leaders. Only the first such change is featured. See the [design notes and sources](docs/DESIGN.md).
+**Findings.** Each one compares two parts of the same year and names both. A finding needs enough records, a clear size and, for shares, a gap that chance would rarely produce. The [design notes](docs/DESIGN.md#when-a-finding-appears) list every limit. Changes in request types, wording, prompt length and turns per chat compare the first and second half of the months that have records. A year without a clear change shows its total, calendar and numbers.
+
+**What a finding cannot tell you.** Lost history can look like a break, a return or a change of model. A share says who got a request, not why, or how well it went. Turns per chat count prompts, not time.
+
+**Models.** A report keeps the top ten models of each month. A model below them is not counted as zero. Wrapped works out its count when the yearly and daily totals leave only one answer. Otherwise it leaves the share out. A new leader needs two recorded months of one outright leader followed by three of another.
+
+**Older reports.** Reports from earlier versions still open and show the findings that their counts support, such as a model change, your busiest week and your hours. Run the importer again to add tasks by model, projects over time and prompt habits.
 
 Check the footer for the time zone, missing dates, skipped records and **Retrieval limit reached**. A small speck on the calendar means no record. A selected year may be incomplete.
 
 ## Sharing
 
 <p align="center">
-  <img src="docs/demo/recap.gif" width="320" alt="12-second synthetic recap in which the same lights form a wave, a calendar, model lines, a request mix and commits">
+  <img src="docs/demo/recap.gif" width="320" alt="15-second synthetic recap: the year prints day by day, then a model change, the busiest week, longer prompts and commits">
 </p>
 
 [Share screen](docs/demo/share.png) · [Static PNG](docs/demo/poster.png) · This demo enables all three optional groups. All data is synthetic.
 
 1. Select **Share** on any story screen. Choose **MP4** (864×1080 H.264, 24 fps), **GIF** (480×600, looping at 10 fps) or **PNG** (1080×1350). If the host lacks H.264 encoding, GIF is selected. Play, pause or scrub the preview. Reduced motion starts paused.
-2. The default animation, PNG and caption use the year, total, active days and longest streak, plus fixed source, demo and coverage labels. Each dot represents one active day without dates. For a film, you can opt into daily activity, recognized models with activity mix and estimated chat span, or commit and PR counts. Check the preview. The film groups known aliases before ranking up to three named models. **Other models combined** totals all remaining recorded model counts, including unknown IDs. It never competes for first place. When a monthly count cannot be established the film shows annual bars. Hours, projects and phrases stay in the story and are never exported. Missing model data stays uncounted.
+2. The default animation, PNG and caption use the year, total, active days and longest streak, plus fixed source, demo and coverage labels. All bands have the same size and carry no dates. A film can add three groups, each with its own choice. **Dated activity** adds every day, your busiest week, weekdays and breaks. **Models and requests** adds model changes, request types, prompt length and turns per chat, with recognized public names only. For session starts this choice is **Agents**. **Commits and pull requests** adds two totals. Hours, projects, wording and unknown model names have no choice, so they never reach a file.
 3. Choose **Create MP4** or **Create GIF**, then **Save**. Cancel or retry locally. PNG is ready to save when selected. **Share file** appears when your device supports sharing that file.
 4. **Copy caption** copies the text. **Draft on X** sends only the caption to X when clicked. Attach the saved file yourself and review it before posting. Wrapped never uploads the file or posts for you.
 

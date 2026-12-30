@@ -6,9 +6,11 @@ import { chromium, type Page } from "playwright";
 import { sample } from "../src/demo";
 import { edge } from "../src/pen";
 import { Collection, type Report } from "../src/stats";
+import { even, legacy, sidebar, sparse, sprinter, weekender } from "../tests/profiles";
+import { crowdedHoles, cutAliases, lateReturn, oneDay, saturdays, tiedHour } from "../tests/skewed";
 
 type Word = { text: string; box: [number, number, number, number]; size: number };
-type Drawn = HTMLCanvasElement & { words?: Word[]; lit?: number; lost?: number };
+type Drawn = HTMLCanvasElement & { words?: Word[]; ink?: number; lost?: number };
 
 mkdirSync("evidence", { recursive: true });
 const { contributes } = await Bun.file("dist/wrapped/orca-plugin.json").json();
@@ -38,21 +40,16 @@ const sizes = [
   [768, 520],
   [1440, 560],
 ];
-// These scenes are made of lights. The demo year has 2,479 of them.
-const made = ["total", "swell", "hours", "models", "shift", "mix", "projects"];
 const chapters = [
   "total",
-  "swell",
+  "handoff",
+  "week",
+  "project",
+  "clock",
+  "length",
+  "task",
   "days",
-  "streak",
-  "hours",
-  "span",
-  "models",
-  "shift",
-  "mix",
-  "phrase",
-  "projects",
-  "git",
+  "numbers",
   "share",
 ];
 const browser = await chromium.launch({ headless: true });
@@ -90,18 +87,16 @@ async function open(width: number, reducedMotion: "reduce" | "no-preference" = "
     };
     // Keep the type of the current frame, so its bounds and wording can be read back.
     const proto = CanvasRenderingContext2D.prototype,
-      { fillText, fillRect, arc } = proto;
+      { fillText, fillRect } = proto;
     proto.fillRect = function (x, y, w, h) {
-      if (!x && !y && w * this.getTransform().a >= this.canvas.width - 1)
-        Object.assign(this.canvas, { words: [], lit: 0, lost: 0 });
+      if (!x && !y && w * this.getTransform().a >= this.canvas.width - 1 && this.globalAlpha === 1)
+        Object.assign(this.canvas, { words: [], ink: 0, lost: 0 });
+      else {
+        const canvas = this.canvas as Drawn;
+        if (!Number.isFinite(x + y + w + h)) canvas.lost = (canvas.lost ?? 0) + 1;
+        else if (this.globalAlpha > 0.05) canvas.ink = (canvas.ink ?? 0) + 1;
+      }
       fillRect.call(this, x, y, w, h);
-    };
-    proto.arc = function (x, y, r, start, end) {
-      const canvas = this.canvas as Drawn,
-        { a } = this.getTransform();
-      if (!Number.isFinite(x + y + r)) canvas.lost = (canvas.lost ?? 0) + 1;
-      else if (this.globalAlpha > 0.05 && r * a > 0.2) canvas.lit = (canvas.lit ?? 0) + 1;
-      arc.call(this, x, y, r, start, end);
     };
     proto.fillText = function (text, x, y) {
       const m = this.measureText(text),
@@ -134,10 +129,10 @@ const pixels = (page: Page, selector = "#art canvas") =>
 async function checkArt(
   page: Page,
   name: string,
-  { selector = "#art canvas", cut = false, lights = 0 } = {},
+  { selector = "#art canvas", cut = false, ink = 0 } = {},
 ) {
   const faults = await page.locator(selector).evaluate(
-    (element, { cut, lights }) => {
+    (element, { cut, ink }) => {
       const canvas = element as Drawn,
         words = canvas.words ?? [],
         ratio = canvas.width / canvas.clientWidth,
@@ -164,8 +159,8 @@ async function checkArt(
         }
       }
       if (words.length < 3) found.push("no type");
-      if (canvas.lost) found.push(`${canvas.lost} lights without a place`);
-      if ((canvas.lit ?? 0) < lights) found.push(`only ${canvas.lit} lights`);
+      if (canvas.lost) found.push(`${canvas.lost} marks without a place`);
+      if ((canvas.ink ?? 0) < ink) found.push(`only ${canvas.ink} marks`);
       for (const [i, { text, box, size }] of words.entries()) {
         if (box[0] < -1 || box[1] < -1 || box[2] > canvas.width + 1 || box[3] > canvas.height + 1)
           found.push(`clipped: ${text}`);
@@ -181,7 +176,7 @@ async function checkArt(
         found.push("Japanese label");
       return found;
     },
-    { cut, lights },
+    { cut, ink },
   );
   assert.deepEqual(faults, [], `${name}: ${faults.join("; ")}`);
 }
@@ -213,6 +208,27 @@ async function checkChrome(page: Page, name: string) {
   }, inset);
   assert.deepEqual(faults, [], `${name}: ${faults.join("; ")}`);
 }
+// The numbers are plain text. They must be readable to the last row and cut nothing.
+async function checkNumbers(page: Page, name: string) {
+  const faults = await page.locator("#numbers").evaluate((section) => {
+    const found: string[] = [];
+    if (section.scrollWidth > section.clientWidth) found.push("horizontal overflow");
+    if (section.querySelectorAll("li").length < 6) found.push("missing measures");
+    for (const item of section.querySelectorAll<HTMLElement>("li b,li small,dt,dd,h2")) {
+      if (item.scrollWidth > item.clientWidth + 1 && getComputedStyle(item).display !== "inline")
+        found.push(`cut: ${item.textContent}`);
+      if (Number.parseFloat(getComputedStyle(item).fontSize) < 13)
+        found.push(`small: ${item.textContent}`);
+    }
+    section.scrollTop = section.scrollHeight;
+    const last = section.querySelector("div > section:last-child")?.getBoundingClientRect(),
+      box = section.getBoundingClientRect();
+    if (!last || last.bottom > box.bottom + 1) found.push("the last list is out of reach");
+    section.scrollTop = 0;
+    return found;
+  });
+  assert.deepEqual(faults, [], `${name}: ${faults.join("; ")}`);
+}
 async function openFile(page: Page, data: unknown) {
   if (await page.locator("#home").isVisible()) await page.click("#home");
   const picker = page.waitForEvent("filechooser");
@@ -230,10 +246,12 @@ async function walk(page: Page, name: string, demo = false) {
     seen.push(key);
     await checkChrome(page, `${name} ${key}`);
     if (key === "share") return seen;
-    await checkArt(page, `${name} ${key}`, {
-      cut: name === "crowded",
-      lights: demo && made.includes(key) ? 2000 : 0,
-    });
+    if (key === "numbers") await checkNumbers(page, `${name} ${key}`);
+    else
+      await checkArt(page, `${name} ${key}`, {
+        cut: name === "crowded",
+        ink: demo && ["total", "days"].includes(key) ? 256 : 0,
+      });
     await page.click("#next");
   }
 }
@@ -255,8 +273,8 @@ async function story(width: number) {
   assert.match(await wordsOf(page), /^2025$/m);
   await page.click("#back");
   await page.click("[data-year='0']");
-  assert.match(await wordsOf(page), /^2,479$/m);
-  assert.match(await wordsOf(page), /^One light per prompt$/m);
+  assert.match(await wordsOf(page), /^2,065$/m);
+  assert.match(await wordsOf(page), /^prompts on 256 active days\.$/m);
   await page.click("#home");
   await page.locator("[data-year='0']").waitFor();
   await page.click("[data-year='0']");
@@ -266,7 +284,12 @@ async function story(width: number) {
     await checkChrome(page, key);
     await shot(key);
     if (key === "share") break;
-    await checkArt(page, key, { lights: made.includes(key) ? 2000 : 0 });
+    if (key === "numbers") {
+      await checkNumbers(page, key);
+      await page.click("#next");
+      continue;
+    }
+    await checkArt(page, key, { ink: ["total", "days"].includes(key) ? 256 : 0 });
     const spoken = await page.locator(".spoken").innerText();
     assert(spoken.length > 20 && (await page.getAttribute("#art canvas", "aria-label")));
     if (key === "days") {
@@ -299,13 +322,26 @@ async function story(width: number) {
     }
   }
 
+  // Someone who opens the page of numbers by keyboard sees where the focus went.
+  await page.click("#home");
+  await page.click("[data-year='0']");
+  await page.focus("#all");
+  await page.keyboard.press("Enter");
+  assert.equal(await sceneOf(page), "numbers");
+  const ring = await page.locator("#numbers").evaluate((section) => {
+    const { outlineStyle, outlineWidth } = getComputedStyle(section);
+    return [document.activeElement === section, outlineStyle, outlineWidth];
+  });
+  assert.deepEqual(ring, [true, "solid", "3px"]);
+  await page.click("#next");
+
   // Create is within reach without scrolling, and Replay does not compete with it.
   assert(!(await page.getAttribute("#next", "class"))?.includes("primary"));
   const create = await page.locator("#create").boundingBox();
   assert(create && create.y + create.height < heightOf(width), "Create is below the first screen");
   assert.equal(await page.locator(".extras :checked").count(), 0);
   assert.equal(await page.getAttribute("body", "data-url"), null);
-  await checkArt(page, "card", { selector: "#share canvas", lights: 2000 });
+  await checkArt(page, "card", { selector: "#share canvas", ink: 256 });
   await page.click("#png");
   await page.locator("#download").waitFor();
   const download = page.waitForEvent("download");
@@ -317,7 +353,7 @@ async function story(width: number) {
   assert.equal((await pixels(page, "#share canvas")).split(",")[1], png.toString("base64"));
   await page.click("#copy");
   const copy = (await page.getAttribute("body", "data-copy")) ?? "";
-  assert.match(copy, /^\[Demo\] Orca Wrapped 2026\n2,479 prompts · 246 active days · 14-day streak\n/);
+  assert.match(copy, /^\[Demo\] Orca Wrapped 2026\n2,065 prompts · 256 active days · 18-day streak\n/);
   await page.click("#compose");
   const url = new URL((await page.getAttribute("body", "data-url")) ?? "");
   assert.equal(url.hostname, "x.com");
@@ -356,7 +392,6 @@ async function resized(list: number[][]) {
 // Pause holds the frame it was pressed on, and Play continues from that frame.
 async function pause() {
   const { page, problems } = await open(390, "no-preference");
-  const lit = () => page.locator("#art canvas").evaluate((c) => (c as Drawn).lit ?? 0);
   const press = () => page.locator("#play").dispatchEvent("click");
   const hold = async (name: string) => {
     // Read the frame in the same task as the click, before any other frame can be drawn.
@@ -374,7 +409,7 @@ async function pause() {
   };
   await page.click("#demo");
   await page.click("[data-year='0']");
-  await page.waitForTimeout(1700);
+  await page.waitForTimeout(4500);
   const settled = await pixels(page);
   await press();
   await page.waitForTimeout(300);
@@ -386,7 +421,6 @@ async function pause() {
   await press();
   await page.waitForTimeout(500);
   const half = await hold("reveal");
-  assert((await lit()) > 2000);
   await press();
   await page.waitForTimeout(100);
   const next = await pixels(page);
@@ -394,25 +428,28 @@ async function pause() {
   await page.waitForTimeout(1500);
   await hold("resumed scene");
   const whole = await wordsOf(page);
-  assert.match(whole, /^318 prompts$/m);
-  assert.equal(await sceneOf(page), "swell");
+  assert.match(whole, /^Jun–Dec$/m);
+  assert.equal(await sceneOf(page), "handoff");
 
   // An inspected day survives Pause, and reading time carries over instead of starting again.
-  await page.click("#next");
+  while ((await sceneOf(page)) !== "days") await page.click("#next");
   await page.fill("#day", "19");
   await press();
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(5000);
   await hold("inspected day");
   assert.match(await page.locator("output").innerText(), /^Jan 20: /);
   await press();
   const start = Date.now();
-  await page.locator('main[data-scene="streak"]').waitFor();
-  assert(Date.now() - start < 3500, "Play started the reading time again");
+  await page.locator('main[data-scene="numbers"]').waitFor();
+  assert(Date.now() - start < 4500, "Play started the reading time again");
+  // The numbers are for reading, so playback ends there.
+  assert(await page.isHidden("#play"));
   assert.deepEqual(problems, []);
   await page.close();
   console.log("Pause passed");
 }
 
+const single = (report: Report) => ({ ...report, years: report.years.slice(0, 1) });
 function session() {
   const c = new Collection();
   c.add({ date: new Date(2024, 1, 29), session: "one" });
@@ -421,6 +458,7 @@ function session() {
 function large() {
   const report = session(),
     y = report.years[0];
+  delete y.detail;
   y.total = y.days[59] = 654321;
   y.hours = y.hours.map((n) => (n ? 654321 : 0));
   return report;
@@ -430,6 +468,7 @@ function crowded() {
   const report = sample(),
     y = report.years[0],
     by = 37;
+  delete y.detail;
   report.years = [y];
   report.truncated = true;
   y.total *= by;
@@ -452,43 +491,33 @@ function crowded() {
   y.prs = 0;
   return report;
 }
-// One session, then a hundred on the next day, so the peak can be put on any date.
-function peakOn(month: number, day: number) {
-  const c = new Collection();
-  for (let i = 0; i < 101; i++)
-    c.add({ date: new Date(2026, month, i ? day : day - 1, 12), session: `s${i}` });
-  return c.report("history");
-}
-// The caption wraps in the narrowest landscape art, right where a raised peak label can reach it.
-async function peaks(months: number[]) {
+// The contrasting synthetic years of the unit tests, on real type at the sizes that differ most.
+async function contrasts(list: [string, Report][]) {
   const { page, problems } = await open(390);
-  for (const month of months) {
-    await openFile(page, peakOn(month, 7 + month));
-    await page.locator(".playing").waitFor();
-    await page.click("#next");
+  for (const [name, report] of list)
     for (const [width, height] of [
+      [320, 480],
       [390, 844],
-      [700, 700],
-      [740, 740],
       [768, 780],
-      [800, 780],
-      [860, 780],
-      [960, 780],
       [1024, 600],
       [1440, 900],
     ]) {
       await page.setViewportSize({ width, height });
+      await openFile(page, report);
+      await page.locator(".playing").waitFor();
       await fitted(page);
-      assert.equal(await sceneOf(page), "swell");
-      await checkArt(page, `peak in month ${month + 1} at ${width}x${height}`);
+      const seen = await walk(page, `${name} at ${width}x${height}`);
+      if (width === 390) console.log(name, seen.join(" "));
+      assert.deepEqual([seen[0], ...seen.slice(-3)], ["total", "days", "numbers", "share"]);
+      await sampleFilm(page, name);
     }
-  }
   assert.deepEqual(problems, []);
   await page.close();
 }
 function everyDay() {
   const report = sample(),
     y = report.years[0];
+  delete y.detail;
   report.years = [y];
   y.days = y.days.map(() => 8);
   y.total = 8 * 365;
@@ -502,7 +531,8 @@ async function sampleFilm(page: Page, name: string) {
   for (const id of ["calendar", "insights", "git"])
     if (await page.locator(`#${id}`).isVisible()) await page.check(`#${id}`);
   const first = await seek(page, 0);
-  for (const seconds of [1.5, 2.7, 4, 5.8, 7.6, 9.3]) {
+  // The end of each chapter, with every mark in place.
+  for (const seconds of [2.7, 5.1, 7.5, 9.9, 12.3, 15]) {
     await seek(page, seconds);
     await checkArt(page, `${name} film at ${seconds} s`, {
       selector: "#share canvas",
@@ -510,7 +540,7 @@ async function sampleFilm(page: Page, name: string) {
     });
   }
   // The last frame equals the first, so the loop has no cut.
-  assert.equal(await seek(page, 12), first);
+  assert.equal(await seek(page, 15), first);
 }
 async function seek(page: Page, seconds: number) {
   await page.fill("#seek", String(seconds));
@@ -522,7 +552,7 @@ async function states(width: number) {
   const reports: [string, Report, RegExp][] = [
     ["session", session(), /^1 session start ·/m],
     ["large", large(), /^654,321 session starts ·/m],
-    ["crowded", crowded(), /Partial 2026\n91,723 prompts .*\nRetrieval limit reached/],
+    ["crowded", crowded(), /Partial 2026\n76,405 prompts .*\nRetrieval limit reached/],
     ["every day", everyDay(), /365 active days · 365-day streak/],
   ];
   for (const [name, report, caption] of reports) {
@@ -543,6 +573,10 @@ async function states(width: number) {
   for (const value of ["PRIVATE_NAME<img src=x>", "SECRET_VALUE"]) {
     y.repos = y.models = y.phrases = [[value, 1]];
     y.categories = [[value, 1]];
+    if (y.detail) {
+      y.detail.projects.names[0] = value;
+      y.detail.tasks.models[0] = value;
+    }
     y.months = y.months.map(() => [[value, 1]]);
     secret.zone = value;
     await openFile(page, secret);
@@ -550,7 +584,7 @@ async function states(width: number) {
     assert(!/PRIVATE|SECRET/.test(await page.inputValue("textarea")));
     for (const id of ["calendar", "insights", "git"]) await page.check(`#${id}`);
     let frames = "";
-    for (let seconds = 0; seconds <= 12; seconds += 0.5) frames += await seek(page, seconds);
+    for (let seconds = 0; seconds <= 15; seconds += 0.5) frames += await seek(page, seconds);
     cards.push(frames);
   }
   assert(cards[0] === cards[1], "A private value changed the film");
@@ -624,7 +658,7 @@ async function desktop(page: Page, width: number) {
   );
   await page.goto(panel);
   await page.locator(".playing").waitFor();
-  assert.match(await wordsOf(page), /^One light per session start$/m);
+  assert.match(await wordsOf(page), /session start\s+on 1 active day\./);
   await page.click("#jump");
   assert.equal(await page.getAttribute("body", "data-intent"), null);
   assert.equal(await page.getAttribute("body", "data-saved"), null);
@@ -647,27 +681,51 @@ async function desktop(page: Page, width: number) {
   await page.locator(".playing").waitFor();
   await page.goto(editorUrl);
   await page.click("[data-year='0']");
-  assert.match(await wordsOf(page), /^2,479$/m);
+  assert.match(await wordsOf(page), /^2,065$/m);
 }
 
 try {
-  // Each run has its own page, so both widths and both sets can share the time.
-  const half = Math.ceil(sizes.length / 2);
-  const runs = await Promise.allSettled([
-    ...widths.flatMap((width) => [story(width), states(width)]),
-    resized(sizes.slice(0, half)),
-    resized(sizes.slice(half)),
-    peaks([0, 2, 4, 6, 8, 10]),
-    peaks([1, 3, 5, 7, 9, 11]),
-  ]);
+  // Each run has its own page, so all of them can share the time. Names given as arguments pick some.
+  const half = Math.ceil(sizes.length / 2),
+    picked = process.argv.slice(2);
+  const groups: Record<string, () => Promise<void>[]> = {
+    story: () => widths.map(story),
+    states: () => widths.map(states),
+    sizes: () => [resized(sizes.slice(0, half)), resized(sizes.slice(half))],
+    contrasts: () => [
+      contrasts([
+        ["weekender", weekender()],
+        ["sprinter", sprinter()],
+      ]),
+      contrasts([
+        ["sidebar", sidebar()],
+        ["even", even()],
+        ["sparse", sparse()],
+        ["0.3.1 report", single(legacy(sample()))],
+      ]),
+      contrasts([
+        ["one day", oneDay()],
+        ["blank months", crowdedHoles()],
+        ["late return", lateReturn()],
+      ]),
+      contrasts([
+        ["saturdays", saturdays()],
+        ["tied hour", tiedHour()],
+        ["cut lists", cutAliases()],
+      ]),
+    ],
+  };
+  const wanted = (name: string) => !picked.length || picked.includes(name);
+  const runs = await Promise.allSettled(
+    Object.entries(groups).flatMap(([name, run]) => (wanted(name) ? run() : [])),
+  );
   // Pause stops a reveal partway by the clock, so it runs without the other pages.
-  runs.push(...(await Promise.allSettled([pause()])));
+  if (wanted("pause")) runs.push(...(await Promise.allSettled([pause()])));
   // Report every failing run, not only the first.
   const failed = runs.flatMap((run) => (run.status === "rejected" ? [run.reason] : []));
   for (const error of failed) console.error(error instanceof Error ? error.message : error);
   assert.equal(failed.length, 0, `${failed.length} runs failed`);
-  console.log("Peaks in every month passed");
-  console.log(sizes.map((size) => size.join("x")).join(", "), "passed");
+  console.log(picked.length ? picked.join(", ") : "Every run", "passed");
 } finally {
   await browser.close();
 }

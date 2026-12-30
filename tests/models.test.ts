@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { sample } from "../src/demo";
 import { known, leaders } from "../src/monthly";
-import { modelMonths, recap } from "../src/recap";
+import { modelBreakdown, modelMonths } from "../src/recap";
 import { Collection, type Year } from "../src/stats";
 import { scenesFor } from "../src/story";
 import { render } from "./pen";
@@ -28,85 +28,83 @@ const crowded = () =>
     [2, undefined, 1],
     ...others(2, 9, 3),
   ]);
-const sceneOf = (y: Year, key: string) => scenesFor(y, false).find((s) => s.key === key);
+const handoff = (y: Year) => scenesFor(y, false).find((s) => s.key === "handoff");
+const steady = (from: number, to: number, model: string, n: number) =>
+  Array.from({ length: to - from + 1 }, (_, i): [number, string, number] => [from + i, model, n]);
 
 test("a model below a month's top ten gets its real count when the report proves it", () => {
-  // Eleven models in February. GPT-5 has one prompt there and falls off the list.
-  const y = year([[0, "GPT-5", 20], [1, "GPT-5", 1], [1, "GPT-6", 14], ...others(1, 9, 2)]);
-  expect(y.months[1].map(([name]) => name)).not.toContain("GPT-5");
-  const shift = sceneOf(y, "shift");
-  expect(shift?.title).toBe("GPT-6 took the lead in February.");
-  expect(shift?.copy).toBe("14 prompts that month, against 1 for GPT-5.");
+  // Eleven models in March. GPT-5 has one prompt there and falls off the list.
+  const y = year([
+    ...steady(0, 1, "GPT-5", 40),
+    [2, "GPT-5", 1],
+    ...steady(2, 4, "GPT-6", 30),
+    ...others(2, 9, 2),
+  ]);
+  expect(y.months[2].map(([name]) => name)).not.toContain("GPT-5");
+  const scene = handoff(y);
+  expect(scene?.title).toBe("GPT-6 took over in March and kept the lead.");
+  // 90 of 109 prompts, and 1 of 109 for GPT-5.
+  expect(scene?.copy).toBe(
+    "It took 83% of your prompts in Mar–May, against 0% in Jan–Feb. GPT-5 fell from 100% to under 1%.",
+  );
+  expect(scene?.detail).toBe("One column per month. Gray is every other model");
 });
 
-test("a count the report cannot prove is called unknown, never zero", () => {
-  const y = crowded();
-  expect(y.months[1].concat(y.months[2]).map(([name]) => name)).not.toContain("GPT-5");
-  const shift = sceneOf(y, "shift");
-  expect(shift?.title).toBe("GPT-6 took the lead in February.");
-  expect(shift?.copy).toBe(
-    "At least 40 prompts that month. The count for GPT-5 is unknown because it fell outside the top 10.",
+test("a share the report cannot prove is left out, never called zero", () => {
+  const rows = (month: number, own: number): [number, string | undefined, number][] => [
+    [month, "GPT-6", 40],
+    [month, "GPT-5", own],
+    [month, undefined, 1],
+    ...others(month, 9, 3),
+  ];
+  const y = year([...steady(0, 1, "GPT-5", 40), ...rows(2, 1), ...rows(3, 2), ...rows(4, 1)]);
+  expect(y.months.slice(2, 5).flatMap((list) => list.map(([name]) => name))).not.toContain("GPT-5");
+  const scene = handoff(y);
+  expect(scene?.title).toBe("GPT-6 took over in March and kept the lead.");
+  expect(scene?.copy).toBe(
+    "It led your prompts for 3 months in a row, Mar–May, with at least 57%. In Jan–Feb it had 0% and GPT-5 led.",
   );
-  const marks = shift ? render(shift.plate, y.total).marks.map((m) => m.text) : [];
-  expect(marks).toContain("? Not in that month's top 10. Bars count listed names.");
-  // February and March, each with its own mark instead of a bar.
-  expect(marks.filter((text) => text === "?").length).toBe(2);
-  // Running totals would need the missing months, so the scene shows the year instead.
-  const models = sceneOf(y, "models");
-  expect(models?.copy).not.toContain("month by month");
-  expect(models?.detail).toContain("GPT-5 23");
+  expect(scene?.detail).toContain("and months without a count");
+  // The picture names both periods. Only the first has shares the report can prove.
+  const texts = scene ? render(scene.plate).texts : [];
+  expect(texts).toContain("Jan–Feb");
+  expect(texts).toContain("Mar–May");
+  expect(texts.filter((text) => text.endsWith("%"))).toEqual(["100%"]);
 });
 
 test("no leader is named when prompts outside the top ten could change the order", () => {
-  // Fifteen February prompts belong to no listed model, more than the lead of GPT-6.
-  const y = year([[0, "GPT-5", 20], [1, "GPT-6", 5], ...others(1, 9, 4), [1, undefined, 15]]);
-  expect(sceneOf(y, "shift")).toBeUndefined();
+  // Fifteen prompts a month belong to no listed model, more than the lead of GPT-6.
+  const month = (m: number): [number, string | undefined, number][] => [
+    [m, "GPT-6", 5],
+    ...others(m, 9, 4),
+    [m, undefined, 15],
+  ];
+  expect(
+    handoff(year([...steady(0, 1, "GPT-5", 40), ...month(2), ...month(3), ...month(4)])),
+  ).toBeUndefined();
 });
 
-test("a short month proves a real zero", () => {
-  const shift = sceneOf(
-    year([
-      [0, "GPT-5", 5],
-      [1, "GPT-6", 6],
-    ]),
-    "shift",
-  );
-  expect(shift?.copy).toBe("6 prompts that month, against 0 for GPT-5.");
-});
-
-test("two leaders outside the yearly top four keep separate colors", () => {
-  const y = year([
-    [0, "GPT-5", 5],
-    [1, "GPT-6", 6],
-    [2, "test-0", 20],
-    [2, "test-1", 19],
-    [2, "test-2", 18],
-    [2, "test-3", 17],
-  ]);
-  const shift = sceneOf(y, "shift");
-  expect(shift?.title).toBe("GPT-6 took the lead in February.");
-  const lights = shift ? render(shift.plate, y.total).lights : [];
-  expect(new Set(lights.filter((l) => l.alpha).map((l) => l.color)).size).toBe(2);
-});
-
-test("cumulative lines add up to the year in the player and the export", () => {
-  const report = sample(),
-    y = report.years[0];
-  const film = recap(y, report, true, { insights: true });
-  for (const [i, [name, total]] of (film.models ?? []).entries()) {
-    const months = y.months.map((rows) => rows.find((row) => row[0] === name)?.[1] ?? 0);
-    expect(film.monthly?.[i]).toEqual(months);
-    expect(months.reduce((a, b) => a + b, 0)).toBe(total);
-    expect(sceneOf(y, "models")?.detail).toContain(`${name} ${total.toLocaleString("en-US")}`);
+test("the page names both periods and all four shares beside the change", () => {
+  const scene = handoff(sample().years[0]);
+  for (const [width, height, film] of [
+    [390, 690, false],
+    [1440, 746, false],
+    [1080, 1350, true],
+  ] as const) {
+    const { texts } = scene ? render(scene.plate, width, height, film) : { texts: [] };
+    for (const text of ["Jan–May", "Jun–Dec", "68%", "64%", "Opus 5.6", "GPT-6.3-Astra"])
+      expect(texts, `${width}x${height}`).toContain(text);
+    // Where the ink is too thin for the smaller share, the sentence above still states it.
+    for (const share of ["17%", "29%"])
+      expect(
+        texts.some((text) => (film ? text.includes(share) : text.endsWith(share))),
+        `${width}x${height}`,
+      ).toBe(true);
   }
-  const june = Object.fromEntries(y.months[5]);
-  expect(sceneOf(y, "shift")?.copy).toBe(
-    `${june["GPT-5.4"]} prompts that month, against ${june["Opus 4.6"]} for Opus 4.6.`,
-  );
 });
 
 test("an export draws no running total for a month it cannot prove", () => {
-  const film = recap(crowded(), sample(), false, { insights: true });
+  const film = modelBreakdown(crowded());
   expect(film.models).toEqual([
     ["GPT-6", 80],
     ["GPT-5", 23],
@@ -117,7 +115,7 @@ test("an export draws no running total for a month it cannot prove", () => {
 test("exact months survive when only the yearly list is cut", () => {
   // Twelve models in the year, but never more than ten in one month.
   const y = year([[0, "GPT-5", 9], ...others(0, 9, 8), [1, "GPT-5", 7], [1, "GPT-6", 12], [1, "x", 1]]);
-  const film = recap(y, sample(), false, { insights: true });
+  const film = modelBreakdown(y);
   expect(film.models).toEqual([
     ["GPT-5", 16],
     ["GPT-6", 12],
