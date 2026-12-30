@@ -17,7 +17,7 @@ Each story has up to six findings, and only those that your records support. A y
 | Start with | What you get |
 | --- | --- |
 | Open the panel | Recent local **session starts**: your busiest week, weekday rhythm, changes of agent and project returns |
-| Run the optional importer | **Prompts** by year: all of the above, plus model changes, which model gets which request, prompt habits, chats, and optional Git and PR counts |
+| Run the optional importer | **Prompts** by year: your busiest week, weekday rhythm and project returns, plus model changes, which model gets which request, prompt habits, chats, and optional Git and PR counts |
 
 The two counts stay separate. Both depend on the records still available. Wrapped runs locally without telemetry or a hosted service.
 

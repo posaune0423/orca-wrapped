@@ -103,7 +103,8 @@ export type Finding = { strength: number } & (
       task: string;
       early: Part;
       late: Part;
-      other: string;
+      // The request that moved most in the other direction, if one did.
+      other?: string;
       groups: { early: number[]; late: number[] };
     }
 );
@@ -633,7 +634,7 @@ function changes(y: Year): Finding[] {
       task: kinds[lead.i],
       early: lead.early,
       late: lead.late,
-      other: kinds[counter.i],
+      other: counter.moved * lead.moved < 0 ? kinds[counter.i] : undefined,
       groups: { early: early.add(detail.kinds), late: late.add(detail.kinds) },
     });
   }

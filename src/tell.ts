@@ -227,7 +227,7 @@ export function tell(f: Finding, year: number, one: string, { you, your }: Voice
       const { early, late } = f.groups;
       return {
         title: `${requestName(f.task)} ${rate(f.late) > rate(f.early) ? "grew" : "shrank"} from ${percent(rate(f.early))} to ${percent(rate(f.late))}.`,
-        copy: `Share of ${your} ${many}, ${span(f.early)} against ${span(f.late)}. ${requestName(f.other)} went from ${percent(at(early, f.other))} to ${percent(at(late, f.other))}.`,
+        copy: `Share of ${your} ${many}, ${span(f.early)} against ${span(f.late)}.${f.other ? ` ${requestName(f.other)} went from ${percent(at(early, f.other))} to ${percent(at(late, f.other))}.` : ""}`,
         note: "One label per prompt, from keywords",
       };
     }

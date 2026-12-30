@@ -223,6 +223,18 @@ test("a change of leader must be larger than chance, for models and agents", () 
   expect(words(only(story(many), "handoff"))).toContain("It took 56% of your prompts in Mar–May");
 });
 
+test("a change of requests names another request only when that one moved the other way", () => {
+  const report = logs(
+    [0, 1, 2, 3].map((month) => ({ month, n: 100, text: month < 2 ? "review" : "go on" })),
+  );
+  const text = words(only(story(report), "mix"));
+  expect(text).toStartWith(
+    "Reviews shrank from 100% to 0%. Share of your prompts, Jan–Feb against Mar–Apr.",
+  );
+  expect(text).not.toContain("went from");
+  expect(words(only(story(sample()), "mix"))).toContain("went from");
+});
+
 // The lists of 0.3.1, which were cut to ten IDs before the IDs of one model were added up.
 function uncombined(report: Report, batches: Batch[]) {
   const old = legacy(report),
