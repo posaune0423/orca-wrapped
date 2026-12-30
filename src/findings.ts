@@ -43,6 +43,8 @@ export type Finding = { strength: number } & (
       // First hour of the busiest three.
       usual: number;
       moved: number;
+      // Left out when tied hours point both ways.
+      turn?: "later" | "earlier";
       share: number;
       usualShare: number;
     }
@@ -103,7 +105,7 @@ export type Finding = { strength: number } & (
       task: string;
       early: Part;
       late: Part;
-      // The request that moved most in the other direction, if one did.
+      // The request that clearly moved most in the other direction, if one did.
       other?: string;
       groups: { early: number[]; late: number[] };
     }
@@ -291,10 +293,20 @@ function weekend({ detail }: Year): Finding | undefined {
   if (!weekdays || !weekends) return;
   const usual = weekdays.middle,
     moved = weekends.middle,
-    away = Math.min(...weekdays.tied.flatMap((a) => weekends.tied.map((b) => apartHours(a, b))));
-  const here = { n: three(rest, moved), of: sum(rest) },
-    there = { n: three(hours, moved), of: sum(hours) };
-  if (away < 3 || rate(here) - rate(there) < 0.1 || !apart(here, there)) return;
+    pairs = weekdays.tied.flatMap((from) => weekends.tied.map((to) => ({ from, to })));
+  const held = (h: number) => ({
+    here: { n: three(rest, h), of: sum(rest) },
+    there: { n: three(hours, h), of: sum(hours) },
+  });
+  // Every tied window has to pass, not only the one that is named.
+  if (pairs.some(({ from, to }) => apartHours(from, to) < 3)) return;
+  const clear = weekends.tied
+    .map(held)
+    .every(({ here, there }) => rate(here) - rate(there) >= 0.1 && apart(here, there));
+  if (!clear) return;
+  const { here, there } = held(moved);
+  // A day runs from 4 am, so an hour after midnight is late.
+  const later = pairs.filter(({ from, to }) => hour(to - 4) > hour(from - 4)).length;
   return {
     kind: "weekend",
     strength: 0.45 + 0.4 * clamp((rate(here) - rate(there)) / 0.35),
@@ -302,6 +314,7 @@ function weekend({ detail }: Year): Finding | undefined {
     weekend: rest,
     usual,
     moved,
+    turn: later === pairs.length ? "later" : later ? undefined : "earlier",
     share: rate(here),
     usualShare: rate(there),
   };
@@ -625,16 +638,14 @@ function changes(y: Year): Finding[] {
     mix = shift(detail.kinds).filter((r) => r.i !== other),
     lead = most(mix.filter((r) => r.sure && Math.abs(r.moved) >= 0.08));
   if (lead) {
-    const counter = mix.reduce((x, y) =>
-      y.moved * Math.sign(lead.moved) < x.moved * Math.sign(lead.moved) ? y : x,
-    );
+    const counter = most(mix.filter((r) => r.sure && r.moved * lead.moved < 0));
     list.push({
       kind: "mix",
       strength: 0.35 + 0.5 * clamp((Math.abs(lead.moved) - 0.08) / 0.3),
       task: kinds[lead.i],
       early: lead.early,
       late: lead.late,
-      other: counter.moved * lead.moved < 0 ? kinds[counter.i] : undefined,
+      other: counter && kinds[counter.i],
       groups: { early: early.add(detail.kinds), late: late.add(detail.kinds) },
     });
   }

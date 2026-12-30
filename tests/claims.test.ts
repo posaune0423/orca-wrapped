@@ -9,7 +9,7 @@ import { schema } from "../src/report";
 import { kinds, type Report, sum } from "../src/stats";
 import { author, reader, tell } from "../src/tell";
 import { render } from "./pen";
-import { type Batch, legacy, logs } from "./profiles";
+import { type Batch, legacy, logs, weekender } from "./profiles";
 import * as skewed from "./skewed";
 
 // Lopsided, tied, missing and cut-off records must never turn into a claim the counts do not support.
@@ -65,17 +65,27 @@ test("shares that read the same are never said to have moved", () => {
     for (const found of [story(report), film(report)])
       expect(words(only(found, "handoff"))).toContain("against 10% in Jan–Feb. GPT-5 stayed at 40%.");
   }
-  // Docs move the other way, but by too little to show in whole percent.
-  const small = logs(
-    [0, 1, 2, 3].flatMap((month) => [
-      { month, n: month < 2 ? 100 : 300, text: "review" },
-      { month, n: month < 2 ? 52 : 50, text: "write docs" },
-      { month, n: month < 2 ? 848 : 650, text: "go on" },
-    ]),
-  );
-  const mix = words(only(story(small), "mix"));
-  expect(mix).toStartWith("Reviews grew from 10% to 30%.");
-  expect(mix).not.toContain("5% to 5%");
+  // A counter-move of less than half a percent reads the same on both sides.
+  const mix = only(story(sample()), "mix");
+  if (!mix) throw Error("Missing mix");
+  const groups = { early: [100, 0, 0, 53, 847], late: [300, 0, 0, 49, 651] };
+  const text = words({ ...mix, other: "Docs", groups });
+  expect(text).toStartWith("Reviews ");
+  expect(text).not.toContain("5% to 5%");
+});
+test("a second request is named only when its own change is larger than chance", () => {
+  const year = (docs: number) =>
+    logs(
+      [0, 1, 2, 3].flatMap((month) => [
+        { month, n: month < 2 ? 100 : 300, text: "review" },
+        { month, n: month < 2 ? 60 : docs, text: "write docs" },
+        { month, n: month < 2 ? 840 : 700 - docs, text: "go on" },
+      ]),
+    );
+  // 6% to 5% is 1.4 standard errors apart, and 6% to 2% is 6.5.
+  expect(words(only(story(year(50)), "mix"))).toStartWith("Reviews grew from 10% to 30%.");
+  expect(words(only(story(year(50)), "mix"))).not.toContain("Docs");
+  expect(words(only(story(year(20)), "mix"))).toContain("Docs went from 6% to 2%.");
 });
 test("a project that fits in one week led that week", () => {
   const report = logs([
@@ -195,6 +205,25 @@ test("a clear weekend shift survives ties between overlapping hours", () => {
   );
 });
 
+test("every tied window has to support a weekend shift and its direction", () => {
+  // Weekends tie at 6 pm and 7 pm. Only the first window is rare on weekdays.
+  const hourly = (day: number, usual: number, others: Record<number, number>) =>
+    Array.from({ length: 24 }, (_, hour): Batch => ({ day, hour, n: others[hour] ?? usual }));
+  const partly = logs([
+    ...hourly(5, 5, { 8: 60, 18: 0, 19: 0, 20: 20, 21: 30 }),
+    ...hourly(10, 3, { 18: 10, 19: 10, 20: 10, 21: 10 }),
+  ]);
+  expect(only(story(partly), "weekend")).toBeUndefined();
+  // Windows around 4 am tie, and lie at the end of one day and the start of the next.
+  const night = logs([
+    { day: 5, hour: 4, n: 100 },
+    { day: 10, hour: 22, n: 50 },
+  ]);
+  const text = words(only(story(night), "weekend"));
+  expect(text).toStartWith("On weekends, your busiest hours moved.");
+  expect(text).not.toMatch(/earlier|later/);
+});
+
 test("months without records are never counted as months in a row", () => {
   for (const report of [skewed.holes(), skewed.crowdedHoles(), legacy(skewed.crowdedHoles())])
     for (const found of [story(report), film(report)]) {
@@ -241,6 +270,22 @@ test("no name on the page of a new leader is cut short, however narrow its month
       expect(texts.filter((text) => text.includes("…"))).toEqual([]);
     }
   }
+});
+
+test("very long chats draw a bounded number of squares inside the page", () => {
+  const depth = only(story(weekender()), "depth");
+  if (!depth) throw Error("Missing depth");
+  for (const n of [350, 6000, 1e7])
+    for (const [width, height] of screens) {
+      const late = { ...depth.late, n, of: 12 },
+        { boxes, texts, pen } = draw({ ...depth, late }, width, height);
+      expect(boxes.length).toBeLessThan(1000);
+      for (const box of boxes) {
+        expect(box.y + box.h).toBeLessThanOrEqual(pen.bottom + 6);
+        expect(box.x + box.w).toBeLessThanOrEqual(pen.right + 6);
+      }
+      if (n > 1e4) expect(texts.join(" ")).toContain("per square");
+    }
 });
 
 test("a return counts eight weeks only when eight weeks were recorded", () => {

@@ -434,8 +434,9 @@ textarea {
   overflow: auto;
   padding: 24px var(--edge) 40px;
 }
-#numbers:focus {
-  outline: none;
+/* The list fills its row, so the ring for keyboard users sits inside. */
+#numbers:focus-visible {
+  outline-offset: -3px;
 }
 #numbers ul {
   display: grid;

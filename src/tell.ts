@@ -145,15 +145,12 @@ export function tell(f: Finding, year: number, one: string, { you, your }: Voice
         note: "Whole year, local time",
       };
     }
-    case "weekend": {
-      // A day runs from 4 am, so an hour after midnight is late.
-      const later = (f.moved + 20) % 24 > (f.usual + 20) % 24;
+    case "weekend":
       return {
-        title: `On weekends, ${your} clock ran ${later ? "later" : "earlier"}.`,
+        title: `On weekends, ${your} ${f.turn ? `clock ran ${f.turn}` : "busiest hours moved"}.`,
         copy: `The busiest three hours moved from ${threeHours(f.usual)} to ${threeHours(f.moved)}. That window held ${percent(f.share)} of weekend ${many} and ${percent(f.usualShare)} on weekdays.`,
         note: "Each side is drawn as a share of its own total",
       };
-    }
     case "handoff": {
       const month = monthName(f.month),
         // Months without a record lie between two recorded ones.

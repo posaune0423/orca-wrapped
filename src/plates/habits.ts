@@ -134,7 +134,12 @@ export function length(f: Of<"length">, told: Told): Plate {
   };
 }
 
-// One block per prompt in an average chat.
+// One block per prompt in an average chat, or per 2, 5, 10 and so on when chats are very long.
+const mostBlocks = 400;
+function unitOf(high: number) {
+  for (let ten = 1; ; ten *= 10)
+    for (const unit of [ten, 2 * ten, 5 * ten]) if (high / unit <= mostBlocks) return unit;
+}
 export function depth(f: Of<"depth">, told: Told): Plate {
   return {
     key: "depth",
@@ -142,7 +147,8 @@ export function depth(f: Of<"depth">, told: Told): Plate {
     build(pen) {
       const { k, ground } = pen,
         { box, words } = lay(pen, told);
-      const high = Math.max(rate(f.early), rate(f.late)),
+      const unit = unitOf(Math.max(rate(f.early), rate(f.late))),
+        high = Math.max(rate(f.early), rate(f.late)) / unit,
         label = 70 * k,
         half = (box.h - 40 * k) / 2 - label;
       // The largest square that lets both halves fit.
@@ -156,12 +162,13 @@ export function depth(f: Of<"depth">, told: Told): Plate {
           words(beat);
           [f.early, f.late].forEach((part, side) => {
             const y = box.y + side * (half + label + 40 * k),
-              n = rate(part);
+              turns = rate(part),
+              n = turns / unit;
             pen.text(
-              `${span(part)}: ${n >= 10 ? fmt(Math.round(n)) : n.toFixed(1)} turns per chat`,
+              `${span(part)}: ${turns >= 10 ? fmt(Math.round(turns)) : turns.toFixed(1)} turns per chat${unit > 1 ? `, ${fmt(unit)} per square` : ""}`,
               box.x,
               y + 42 * k,
-              { size: 42 * k, weight: 750, alpha: stage(beat, 0.25 + side * 0.2) },
+              { size: 42 * k, weight: 750, max: box.w, alpha: stage(beat, 0.25 + side * 0.2) },
             );
             for (let i = 0; i < n; i++)
               pen.rect(

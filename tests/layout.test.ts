@@ -94,7 +94,7 @@ test("every mark stays inside the margins at any artwork size", () => {
       const { boxes, cells, marks, focus, frame, pen } = render(plate, width, height),
         where = `${name} at ${width}x${height}`;
       if (cells.length) expect(cells.length, where).toBe(days);
-      for (const b of [...boxes, focus]) {
+      for (const b of [...boxes, ...cells, focus]) {
         if (![b.x, b.y, b.w, b.h].every(Number.isFinite)) throw Error(`${where}: no place`);
         if (b.w < 0 || b.h < 0) throw Error(`${where}: negative size ${JSON.stringify(b)}`);
         if (b.x < pen.left - 6 || b.x + b.w > pen.right + 6 || b.y < 0 || b.y + b.h > pen.bottom + 6)

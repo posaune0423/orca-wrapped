@@ -322,6 +322,19 @@ async function story(width: number) {
     }
   }
 
+  // Someone who opens the page of numbers by keyboard sees where the focus went.
+  await page.click("#home");
+  await page.click("[data-year='0']");
+  await page.focus("#all");
+  await page.keyboard.press("Enter");
+  assert.equal(await sceneOf(page), "numbers");
+  const ring = await page.locator("#numbers").evaluate((section) => {
+    const { outlineStyle, outlineWidth } = getComputedStyle(section);
+    return [document.activeElement === section, outlineStyle, outlineWidth];
+  });
+  assert.deepEqual(ring, [true, "solid", "3px"]);
+  await page.click("#next");
+
   // Create is within reach without scrolling, and Replay does not compete with it.
   assert(!(await page.getAttribute("#next", "class"))?.includes("primary"));
   const create = await page.locator("#create").boundingBox();
