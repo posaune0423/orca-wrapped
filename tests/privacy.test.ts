@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { sample } from "../src/demo";
-import { caption, intent, summary } from "../src/share";
 import { plateFor, timeline } from "../src/film";
 import { recap } from "../src/recap";
+import { caption, intent, summary } from "../src/share";
 import { Collection, type Report } from "../src/stats";
 import { render } from "./pen";
 import { sidebar, sprinter, weekender } from "./profiles";

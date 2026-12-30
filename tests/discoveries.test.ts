@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { Collection } from "../src/stats";
-import { schema } from "../src/report";
 import { sample } from "../src/demo";
 import { busiest, facts, tables, windowDays } from "../src/numbers";
+import { schema } from "../src/report";
+import { Collection } from "../src/stats";
 import { scenesFor } from "../src/story";
 
 function inputs(texts: string[]) {

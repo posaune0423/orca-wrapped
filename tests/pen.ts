@@ -1,12 +1,20 @@
 import { frameFor, Pen } from "../src/pen";
 import type { Plate } from "../src/plates";
 
-type Mark = { text: string; x: number; y: number; size: number; left: number; right: number };
+type Mark = {
+  text: string;
+  x: number;
+  y: number;
+  size: number;
+  left: number;
+  right: number;
+  color: string;
+};
 type Box = { x: number; y: number; w: number; h: number; color: string };
 const stretch: Record<string, number> = { "extra-condensed": 0.6, "semi-condensed": 0.9 };
 // A canvas stand-in that measures type roughly and keeps what was written and filled.
 function surface(marks: Mark[], boxes: Box[]) {
-  const size = () => Number.parseFloat(state.font.match(/([\d.]+)px/)?.[1] ?? "0");
+  const size = () => Number.parseFloat(state.font.match(/(-?[\d.]+)px/)?.[1] ?? "0");
   const origin: [number, number][] = [[0, 0]];
   const at = () => origin[origin.length - 1];
   const state = {
@@ -30,7 +38,15 @@ function surface(marks: Mark[], boxes: Box[]) {
         { width } = state.measureText(text);
       const x = ox + dx,
         left = x - (state.textAlign === "right" ? width : state.textAlign === "center" ? width / 2 : 0);
-      marks.push({ text, x, y: oy + dy, size: size(), left, right: left + width });
+      marks.push({
+        text,
+        x,
+        y: oy + dy,
+        size: size(),
+        left,
+        right: left + width,
+        color: state.fillStyle,
+      });
     },
     fillRect: (x: number, y: number, w: number, h: number) => {
       if (state.globalAlpha > 0) boxes.push({ x, y, w, h, color: state.fillStyle });

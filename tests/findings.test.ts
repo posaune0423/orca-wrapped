@@ -3,9 +3,9 @@ import { sample } from "../src/demo";
 import { analyze, type Finding, type Kind, pick, rate, weekDays } from "../src/findings";
 import { privateNames } from "../src/recap";
 import { schema } from "../src/report";
-import { asks, Collection, type Input, kinds, type Report, sum, type Year } from "../src/stats";
+import { asks, kinds, type Report, sum, type Year } from "../src/stats";
 import { reader, tell } from "../src/tell";
-import { even, legacy, sidebar, sparse, sprinter, weekender } from "./profiles";
+import { even, legacy, logs, sidebar, sparse, sprinter, weekender } from "./profiles";
 
 const all = (report: Report, year = 0) =>
   analyze(schema.parse(report).years[year], {
@@ -19,20 +19,6 @@ const words = (f: Finding, one = "prompt") => {
   const told = tell(f, 2026, one, reader);
   return [told.hero, told.title, told.copy, told.note].filter(Boolean).join(" ");
 };
-// Records with a month, or an exact day of the year, and as many copies as needed.
-type Batch = Partial<Input> & { month?: number; day?: number; hour?: number; n: number };
-function logs(batches: Batch[], source: Report["source"] = "logs") {
-  const c = new Collection();
-  for (const { month = 0, day = 1, hour = 12, n, ...rest } of batches)
-    for (let i = 0; i < n; i++)
-      c.add({
-        session: `${month}-${day}`,
-        text: "go on",
-        ...rest,
-        date: new Date(2026, month, day, hour),
-      });
-  return c.report(source);
-}
 
 test("contrasting years lead to different findings", () => {
   const top = (report: Report) => pick(all(report)).map((f) => f.kind);

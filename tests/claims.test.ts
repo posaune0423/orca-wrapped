@@ -1,0 +1,268 @@
+import { expect, test } from "bun:test";
+import { sample } from "../src/demo";
+import { analyze, type Finding, type Kind } from "../src/findings";
+import { tables } from "../src/numbers";
+import { inks } from "../src/pen";
+import { plateOf } from "../src/plates";
+import { privateNames, recap } from "../src/recap";
+import { schema } from "../src/report";
+import { kinds, type Report, sum } from "../src/stats";
+import { author, reader, tell } from "../src/tell";
+import { render } from "./pen";
+import { type Batch, legacy, logs } from "./profiles";
+import * as skewed from "./skewed";
+
+// Lopsided, tied, missing and cut-off records must never turn into a claim the counts do not support.
+const story = (report: Report) => {
+  const y = schema.parse(report).years[0],
+    history = report.source === "history";
+  return analyze(y, { history, names: privateNames, unknown: privateNames.model });
+};
+const film = (report: Report) =>
+  recap(schema.parse(report).years[0], report, false, { calendar: true, insights: true }).findings;
+const only = <K extends Kind>(found: Finding[], kind: K) =>
+  found.find((f): f is Finding & { kind: K } => f.kind === kind);
+const words = (f: Finding | undefined, voice = reader) => {
+  if (!f) return "";
+  const told = tell(f, 2026, "prompt", voice);
+  return [told.hero, told.title, told.copy, told.note].filter(Boolean).join(" ");
+};
+const everything = (report: Report) =>
+  [...story(report).map((f) => words(f)), ...film(report).map((f) => words(f, author))].join("\n");
+const screens = [
+  [320, 326],
+  [390, 690],
+  [768, 626],
+  [1024, 446],
+  [1440, 746],
+] as const;
+const draw = (f: Finding | undefined, width: number, height: number) => {
+  if (!f) throw Error("Missing finding");
+  return render(plateOf(f, tell(f, 2026, "prompt", reader), 2026), width, height);
+};
+
+test("a request has no winner while an unlisted model could hold more of it", () => {
+  expect(everything(skewed.hiddenWinner())).not.toContain("Reviews went to");
+  // With one model fewer every count is listed, and the real winner is named in both places.
+  for (const found of [story(skewed.listedWinner()), film(skewed.listedWinner())])
+    expect(only(found, "task")).toMatchObject({
+      model: "GPT-6",
+      task: "Review",
+      inside: { n: 60, of: 100 },
+    });
+  // A small rest cannot change the winner, so the finding stays.
+  const few = logs([
+    { n: 90, model: "gpt-6", text: "review" },
+    { n: 20, model: "gpt-5", text: "review" },
+    ...Array.from({ length: 9 }, (_, i): Batch => ({ n: 40 + i, model: `example-${i}` })),
+    { n: 10, model: "tiny", text: "review" },
+  ]);
+  for (const found of [story(few), film(few)])
+    expect(only(found, "task")).toMatchObject({ model: "GPT-6", inside: { n: 90, of: 120 } });
+});
+test("requests by model add up every ID of a model before the list is cut", () => {
+  const report = logs([
+    { n: 45, model: "gpt-6", text: "review" },
+    { n: 40, model: "gpt-5", text: "review" },
+    ...Array.from({ length: 7 }, (_, i): Batch => ({ n: 50, model: `example-${i}` })),
+    { n: 30, model: "openai/gpt-6", text: "review" },
+  ]);
+  for (const found of [story(report), film(report)])
+    expect(only(found, "task")).toMatchObject({ model: "GPT-6", inside: { n: 75, of: 115 } });
+});
+test("a project leads only the weeks in which no unlisted project could be ahead", () => {
+  expect(words(only(story(skewed.hiddenProject()), "project"))).not.toMatch(/led your projects/);
+  expect(words(only(story(skewed.hiddenProject()), "project"))).toBe("");
+});
+
+test("the annual list adds up the IDs of a model before it ranks them, in old and new reports", () => {
+  for (const report of [skewed.aliases(), skewed.cutAliases(), legacy(skewed.cutAliases())]) {
+    const [models] = tables(schema.parse(report).years[0]);
+    expect(models.title).toBe("Models");
+    expect(models.rows.slice(0, 2)).toEqual([
+      ["GPT-6", 110],
+      ["GPT-5", 100],
+    ]);
+    expect(models.rows.length).toBe(10);
+    expect(recap(report.years[0], report, false, { insights: true }).models?.[0]).toEqual([
+      "GPT-6",
+      110,
+    ]);
+  }
+});
+
+test("a year inside one day states its real share", () => {
+  const f = only(story(skewed.oneDay()), "half");
+  expect(words(f)).toStartWith("98% of your prompts landed on 1 day.");
+  expect(words(only(film(skewed.oneDay()), "half"), author)).toStartWith("98% of my prompts");
+  // Close to half is still called half.
+  expect(words(only(story(sample()), "half"))).toStartWith("Half your prompts landed on");
+});
+test("labels beside a short stack stay on the page and clear of each other", () => {
+  const f = only(story(skewed.oneDay()), "half");
+  for (const [width, height] of screens) {
+    const { marks, pen } = draw(f, width, height),
+      where = `${width}x${height}`;
+    expect(
+      marks.filter((m) => m.size < 20 * pen.k).map((m) => m.text),
+      where,
+    ).toEqual([]);
+    for (const [i, a] of marks.entries()) {
+      expect(a.y, `${where} ${a.text}`).toBeLessThanOrEqual(pen.bottom + 6);
+      for (const b of marks.slice(i + 1))
+        if (a.left < b.right && b.left < a.right)
+          expect(
+            a.y <= b.y - b.size * 0.7 || b.y <= a.y - a.size * 0.7,
+            `${where}: “${a.text}” meets “${b.text}”`,
+          ).toBe(true);
+    }
+  }
+});
+
+test("records on one side of the week are said plainly, never as a ratio to nothing", () => {
+  expect(words(only(story(skewed.saturdays()), "rhythm"))).toStartWith(
+    "You left weekdays empty. All 90 prompts fell on weekends.",
+  );
+  expect(everything(skewed.saturdays())).not.toMatch(/∞|NaN|Infinity/);
+});
+
+test("tied hours and days claim no shift, peak or favorite that need not exist", () => {
+  expect(only(story(skewed.tiedWindows()), "weekend")).toBeUndefined();
+  expect(words(only(story(skewed.tiedHour()), "clock"))).toContain(
+    "8 pm and 9 pm were the busiest hours, with 50 each.",
+  );
+  expect(words(only(story(skewed.threePeaks()), "clock"))).not.toContain("peaked twice");
+  expect(words(only(story(skewed.tiedDays()), "rhythm"))).not.toContain("heaviest day");
+});
+test("a clear weekend shift survives ties between overlapping hours", () => {
+  // All prompts of a side share one hour, so three windows tie on each side.
+  const f = only(
+    story(
+      logs([
+        { day: 5, hour: 9, n: 100 },
+        { day: 10, hour: 22, n: 50 },
+      ]),
+    ),
+    "weekend",
+  );
+  expect(words(f)).toContain(
+    "your clock ran later. The busiest three hours moved from 8 am to 11 am to",
+  );
+});
+
+test("months without records are never counted as months in a row", () => {
+  for (const report of [skewed.holes(), skewed.crowdedHoles(), legacy(skewed.crowdedHoles())])
+    for (const found of [story(report), film(report)]) {
+      const text = words(only(found, "handoff"));
+      expect(text).toStartWith("GPT-6 had taken over by April.");
+      expect(text).not.toMatch(/in a row|kept the lead/);
+      expect(text).toContain("Blank months have no record");
+    }
+  const text = words(only(story(skewed.crowdedHoles()), "handoff"));
+  expect(text).toContain("It led your prompts in 3 recorded months, Apr–Nov, with at least 57%.");
+  expect(text).toContain("In Jan–Feb it had 0% and GPT-5 led.");
+});
+test("light type on the page of a new leader stands on ink, also beside blank months", () => {
+  for (const report of [skewed.holes(), skewed.crowdedHoles(), sample()])
+    for (const [width, height] of screens) {
+      const { marks, boxes } = draw(only(story(report), "handoff"), width, height);
+      const solid = boxes.filter((b) => b.color === inks.cobalt || b.color === inks.coral);
+      for (const m of marks.filter((m) => m.color === inks.white))
+        for (const x of [m.left + 1, (m.left + m.right) / 2, m.right - 1])
+          for (const y of [m.y, m.y - m.size * 0.7])
+            expect(
+              solid.some(
+                (b) => x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1,
+              ),
+              `${width}x${height}: “${m.text}” at ${x}, ${y}`,
+            ).toBe(true);
+    }
+});
+
+test("a return counts eight weeks only when eight weeks were recorded", () => {
+  const late = words(only(story(skewed.lateReturn()), "project"));
+  expect(late).toContain("then 37 prompts from Dec 28–31, where the records end.");
+  const cut = words(only(story(skewed.cutReturn()), "project"));
+  expect(cut).toContain("then 37 prompts from Jun 29 – Jul 1, where the records end.");
+  expect(words(only(story(skewed.fullReturn()), "project"))).toContain("in the next eight weeks.");
+  for (const text of [late, cut]) expect(text).not.toContain("eight weeks");
+});
+test("a gap needs two recorded weeks on both sides", () => {
+  expect(only(story(skewed.lateStart()), "gap")).toBeUndefined();
+  expect(only(story(skewed.earlyStop()), "gap")).toBeUndefined();
+});
+
+test("a change of leader must be larger than chance, for models and agents", () => {
+  for (const report of [skewed.modest(), legacy(skewed.modest()), skewed.modestAgents()])
+    for (const found of [story(report), film(report)]) expect(only(found, "handoff")).toBeUndefined();
+  // The same shares in twelve times as many prompts are more than three standard errors apart.
+  const many = logs(
+    [0, 1, 2, 3, 4].flatMap((month) => [
+      { month, n: (month < 2 ? 14 : 11) * 12, model: "gpt-5" },
+      { month, n: (month < 2 ? 11 : 14) * 12, model: "gpt-6" },
+    ]),
+  );
+  expect(words(only(story(many), "handoff"))).toContain("It took 56% of your prompts in Mar–May");
+});
+
+test("no claim about models contradicts the full record, however much a report leaves out", () => {
+  let seed = 23;
+  const random = (n: number) => {
+    seed = (seed * 16807) % 2147483647;
+    return seed % n;
+  };
+  const names = ["GPT-5", "GPT-6", "Opus 5", ...Array.from({ length: 11 }, (_, i) => `example-${i}`)];
+  const ids: Record<string, string[]> = {
+    "GPT-5": ["gpt-5", "openai/gpt-5"],
+    "GPT-6": ["gpt-6", "openai/gpt-6"],
+    "Opus 5": ["opus-5", "claude-opus-5"],
+  };
+  let winners = 0,
+    leads = 0;
+  for (let round = 0; round < 80; round++) {
+    const batches: Batch[] = [],
+      truth: { name: string; month: number; review: boolean; n: number }[] = [];
+    for (let month = 0; month < 6; month++)
+      for (const name of names)
+        for (const review of [true, false]) {
+          const top = name === (month < 2 ? "GPT-5" : "GPT-6"),
+            fan = name === names[round % 5];
+          const n = random(top ? 50 : review && fan ? 24 : 9);
+          if (n) truth.push({ name, month, review, n });
+          for (const [i, model] of (ids[name] ?? [name]).entries()) {
+            const part = ids[name] ? (i ? Math.floor(n / 3) : n - Math.floor(n / 3)) : n;
+            batches.push({ month, n: part, model, text: review ? "review" : "go on" });
+          }
+        }
+    const count = (match: (t: (typeof truth)[number]) => boolean) =>
+      sum(truth.filter(match).map((t) => t.n));
+    const report = logs(batches);
+    const annual = names
+      .map((name): [string, number] => [name, count((t) => t.name === name)])
+      .sort((a, b) => b[1] - a[1]);
+    expect(tables(report.years[0])[0].rows[0]).toEqual(annual[0]);
+    for (const found of [story(report), film(report)]) {
+      const task = only(found, "task");
+      if (task?.task === kinds[0]) {
+        winners++;
+        for (const name of names.filter((name) => name !== task.model))
+          expect(count((t) => t.review && t.name === name)).toBeLessThan(task.inside.n);
+        expect(task.inside.n).toBe(count((t) => t.review && t.name === task.model));
+      }
+      const lead = only(found, "handoff");
+      if (!lead) continue;
+      leads++;
+      const share = (from: number, to: number) => {
+        const inside = (t: { month: number }) => t.month >= from && t.month <= to;
+        return { n: count((t) => inside(t) && t.name === lead.to), of: count(inside) };
+      };
+      const a = share(lead.start, lead.until),
+        b = share(lead.month, lead.end),
+        all = (a.n + b.n) / (a.of + b.of);
+      const z = (b.n / b.of - a.n / a.of) / Math.sqrt(all * (1 - all) * (1 / a.of + 1 / b.of));
+      expect(z).toBeGreaterThanOrEqual(3);
+    }
+  }
+  expect(winners).toBeGreaterThan(10);
+  expect(leads).toBeGreaterThan(30);
+});

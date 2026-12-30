@@ -27,6 +27,21 @@ function build(
 const repeat = (n: number, turn: (i: number) => Turn) =>
   Array.from({ length: Math.max(0, Math.round(n)) }, (_, i) => turn(i));
 
+// Records with a month, or an exact day of the year, and as many copies as needed.
+export type Batch = Partial<Input> & { month?: number; day?: number; hour?: number; n: number };
+export function logs(batches: Batch[], source: Report["source"] = "logs") {
+  const c = new Collection();
+  for (const { month = 0, day = 1, hour = 12, n, ...rest } of batches)
+    for (let i = 0; i < n; i++)
+      c.add({
+        session: `${month}-${day}`,
+        text: "go on",
+        ...rest,
+        date: new Date(2026, month, day, hour),
+      });
+  return c.report(source);
+}
+
 // Weekend evenings, one model all year, requests that move from building to testing and chats that
 // grow from two prompts to six.
 export const weekender = () =>
